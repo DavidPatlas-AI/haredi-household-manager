@@ -1,0 +1,2859 @@
+        // שמירת נתונים מקומית - תיקון לכלול את כל השדות החדשים
+        function saveFamilyData() {
+            try {
+                familyData = {
+                    familyName: document.getElementById('familyName').value,
+                    city: document.getElementById('city').value,
+                    totalChildren: document.getElementById('totalChildren').value,
+                    totalIncome: document.getElementById('totalIncome').value,
+                    totalExpenses: document.getElementById('totalExpenses').value,
+                    totalDebts: document.getElementById('totalDebts').value,
+                    fatherSalary: document.getElementById('fatherSalary').value,
+                    motherSalary: document.getElementById('motherSalary').value,
+                    kollel: document.getElementById('kollel').value,
+                    otherIncome: document.getElementById('otherIncome').value,
+                    familySupport: document.getElementById('familySupport').value,
+                    housing: document.getElementById('housing').value,
+                    food: document.getElementById('food').value,
+                    education: document.getElementById('education').value,
+                    health: document.getElementById('health').value,
+                    transport: document.getElementById('transport').value,
+                    utilities: document.getElementById('utilities').value,
+                    clothing: document.getElementById('clothing').value,
+                    charity: document.getElementById('charity').value,
+                    events: document.getElementById('events')?.value || '',
+                    unexpected: document.getElementById('unexpected')?.value || '',
+                    financial: document.getElementById('financial')?.value || '',
+                    entertainment: document.getElementById('entertainment')?.value || '',
+                    personal: document.getElementById('personal')?.value || '',
+                    household: document.getElementById('household')?.value || '',
+                    professional: document.getElementById('professional')?.value || '',
+                    gifts: document.getElementById('gifts')?.value || '',
+                    lastUpdated: new Date().toISOString()
+                };
+                
+                // שמירה ב-localStorage
+                localStorage.setItem('familyBudgetData', JSON.stringify(familyData));
+            } catch (error) {
+                console.error('Error saving family data:', error);
+            }
+        }
+
+        // תיקון פונקציית הייצוא ל-Excel לכלול את כל הקטגוריות החדשות
+        function exportToExcel() {
+            try {
+                if (!currentExcelData) {
+                    // יצירת קובץ חדש אם אין קובץ קיים
+                    downloadExcelTemplate();
+                    return;
+                }
+
+                // יצירת נתונים חדשים עם כל הקטגוריות
+                const exportData = [
+                    ['נתון', 'ערך', 'הערות'],
+                    ['שם המשפחה', familyData.familyName || '', ''],
+                    ['עיר מגורים', familyData.city || '', ''],
+                    ['מספר ילדים', familyData.totalChildren || '0', ''],
+                    ['הכנסות חודשיות', familyData.totalIncome || '0', 'נטו'],
+                    ['הוצאות חודשיות', familyData.totalExpenses || '0', ''],
+                    ['חובות כוללים', familyData.totalDebts || '0', ''],
+                    ['', '', ''],
+                    ['פירוט הכנסות:', '', ''],
+                    ['משכורת האב', familyData.fatherSalary || '0', ''],
+                    ['משכורת האם', familyData.motherSalary || '0', ''],
+                    ['קצבאות ילדים', document.getElementById('childAllowance').value || '0', 'אוטומטי'],
+                    ['מלגת אברך', familyData.kollel || '0', ''],
+                    ['הכנסות נוספות', familyData.otherIncome || '0', ''],
+                    ['תמיכה ממשפחה', familyData.familySupport || '0', ''],
+                    ['', '', ''],
+                    ['פירוט הוצאות:', '', ''],
+                    ['דיור', familyData.housing || '0', 'שכירות, ארנונה, ועד בית'],
+                    ['מזון וקניות', familyData.food || '0', 'סופר, שוק, מאפיה'],
+                    ['חינוך', familyData.education || '0', 'שכר לימוד, ספרים'],
+                    ['בריאות', familyData.health || '0', 'רופא, תרופות, ביטוח'],
+                    ['תחבורה', familyData.transport || '0', 'דלק, אוטובוס'],
+                    ['חשמל ומים', familyData.utilities || '0', 'חשמל, מים, אינטרנט'],
+                    ['ביגוד', familyData.clothing || '0', 'בגדים, נעליים'],
+                    ['צדקה', familyData.charity || '0', 'מעשר, תרומות'],
+                    ['אירועים ומועדים', familyData.events || '0', 'חתונות, ימי הולדת, חגים'],
+                    ['הוצאות פתע', familyData.unexpected || '0', 'תיקונים, קנסות'],
+                    ['עמלות וריביות', familyData.financial || '0', 'בנק, אשראי'],
+                    ['בילויים', familyData.entertainment || '0', 'קולנוע, פארקים'],
+                    ['הוצאות אישיות', familyData.personal || '0', 'מספרה, קוסמטיקה'],
+                    ['ציוד בית', familyData.household || '0', 'כלים, ניקיון'],
+                    ['הוצאות מקצועיות', familyData.professional || '0', 'קורסים, כלי עבודה'],
+                    ['מתנות ותרומות', familyData.gifts || '0', 'מתנות, נדבות'],
+                    ['', '', ''],
+                    ['ניתוח:', '', ''],
+                    ['יתרה חודשית', safeNumber(familyData.totalIncome) - safeNumber(familyData.totalExpenses), ''],
+                    ['יחס חובות להכנסה', familyData.totalIncome > 0 ? ((familyData.totalDebts / familyData.totalIncome) * 100).toFixed(1) + '%' : '0%', ''],
+                    ['מעשר מומלץ', safeNumber(familyData.totalIncome) * 0.1, '10% מההכנסה'],
+                    ['עדכון אחרון', new Date().toLocaleString('he-IL'), '']
+                ];
+
+                // יצירת workbook חדש
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(exportData);
+                
+                // עיצוב הגליון
+                ws['!cols'] = [
+                    { wch: 25 }, // עמודה A - רוחב 25
+                    { wch: 15 }, // עמודה B - רוחב 15
+                    { wch: 30 }  // עמודה C - רוחב 30
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, 'תקציב משפחתי');
+
+                // הורדת הקובץ
+                const filename = currentExcelData.filename || `תקציב_${familyData.familyName || 'משפחה'}_${new Date().toISOString().split('T')[0]}.xlsx`;
+                XLSX.writeFile(wb, filename);
+
+                showAlert('קובץ Excel עודכן והורד בהצלחה!', 'success');
+                updateSyncStatus();
+            } catch (error) {
+                console.error('Error exporting to Excel:', error);
+                showAlert('שגיאה בעדכון קובץ Excel', 'error');
+            }
+        }
+
+        // תיקון פונקציית יצירת גרפים - הוספת בדיקות ביטחון
+        function createExpenseChart() {
+            const canvas = document.getElementById('expenseChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            
+            try {
+                // בדיקת קיום האלמנטים עם fallback ל-0
+                const housing = safeNumber(document.getElementById('housing')?.value || 0);
+                const food = safeNumber(document.getElementById('food')?.value || 0);
+                const education = safeNumber(document.getElementById('education')?.value || 0);
+                const health = safeNumber(document.getElementById('health')?.value || 0);
+                const transport = safeNumber(document.getElementById('transport')?.value || 0);
+                const utilities = safeNumber(document.getElementById('utilities')?.value || 0);
+                const clothing = safeNumber(document.getElementById('clothing')?.value || 0);
+                const charity = safeNumber(document.getElementById('charity')?.value || 0);
+                const events = safeNumber(document.getElementById('events')?.value || 0);
+                const unexpected = safeNumber(document.getElementById('unexpected')?.value || 0);
+                const financial = safeNumber(document.getElementById('financial')?.value || 0);
+                const entertainment = safeNumber(document.getElementById('entertainment')?.value || 0);
+                const personal = safeNumber(document.getElementById('personal')?.value || 0);
+                const household = safeNumber(document.getElementById('household')?.value || 0);
+                const professional = safeNumber(document.getElementById('professional')?.value || 0);
+                const gifts = safeNumber(document.getElementById('gifts')?.value || 0);
+                
+                const total = housing + food + education + health + transport + utilities + 
+                             clothing + charity + events + unexpected + financial + entertainment + 
+                             personal + household + professional + gifts;
+                
+                // נקה את הקנבס
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                if (total === 0) {
+                    ctx.fillStyle = '#666';
+                    ctx.font = '14px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('הזן נתונים לצפייה בגרף', canvas.width/2, canvas.height/2);
+                    return;
+                }
+                
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2;
+                const radius = Math.min(centerX, centerY) - 30;
+                
+                // רק קטגוריות עם ערכים גדולים מ-0
+                const categories = [
+                    {name: 'דיור', value: housing, color: '#3498db'},
+                    {name: 'מזון', value: food, color: '#e74c3c'},
+                    {name: 'חינוך', value: education, color: '#f39c12'},
+                    {name: 'בריאות', value: health, color: '#27ae60'},
+                    {name: 'תחבורה', value: transport, color: '#9b59b6'},
+                    {name: 'שירותים', value: utilities, color: '#1abc9c'},
+                    {name: 'ביגוד', value: clothing, color: '#34495e'},
+                    {name: 'צדקה', value: charity, color: '#e67e22'},
+                    {name: 'אירועים', value: events, color: '#ff69b4'},
+                    {name: 'הוצאות פתע', value: unexpected, color: '#ff6b6b'},
+                    {name: 'עמלות', value: financial, color: '#4ecdc4'},
+                    {name: 'בילויים', value: entertainment, color: '#45b7d1'},
+                    {name: 'אישיות', value: personal, color: '#f7d794'},
+                    {name: 'ציוד בית', value: household, color: '#c44569'},
+                    {name: 'מקצועיות', value: professional, color: '#6c5ce7'},
+                    {name: 'מתנות', value: gifts, color: '#fd79a8'}
+                ].filter(cat => cat.value > 0); // רק קטגוריות עם ערכים
+                
+                let currentAngle = 0;
+                
+                categories.forEach(category => {
+                    const sliceAngle = (category.value / total) * 2 * Math.PI;
+                    
+                    // צייר חלק של העוגה
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
+                    ctx.closePath();
+                    ctx.fillStyle = category.color;
+                    ctx.fill();
+                    
+                    // צייר קו מפריד
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.lineTo(centerX + Math.cos(currentAngle) * radius, centerY + Math.sin(currentAngle) * radius);
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    
+                    // צייר טקסט אם החלק גדול מספיק
+                    if ((category.value / total) > 0.08) { // רק אם מעל 8%
+                        const textAngle = currentAngle + sliceAngle / 2;
+                        const textX = centerX + Math.cos(textAngle) * (radius * 0.7);
+                        const textY = centerY + Math.sin(textAngle) * (radius * 0.7);
+                        
+                        ctx.fillStyle = '#fff';
+                        ctx.font = 'bold 10px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                        ctx.shadowBlur = 2;
+                        const percentage = ((category.value / total) * 100).toFixed(1);
+                        ctx.fillText(`${percentage}%`, textX, textY);
+                        ctx.shadowBlur = 0; // איפוס הצל
+                    }
+                    
+                    currentAngle += sliceAngle;
+                });
+                
+            } catch (error) {
+                console.error('Error creating expense chart:', error);
+                ctx.fillStyle = '#e74c3c';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('שגיאה ביצירת הגרף', canvas.width/2, canvas.height/2);
+            }
+        }        // משתנים גלובליים
+        let currentExcelData = null;
+        let familyData = {};
+        let autoSaveTimer = null;
+        let expensesData = []; // מערך לשמירת כל ההוצאות
+        let filteredExpenses = []; // הוצאות מסוננות
+
+        // קטגוריות משנה
+        const subcategories = {
+            housing: ['שכירות', 'ארנונה', 'ועד בית', 'ביטוח דירה', 'תיקונים', 'אחזקה'],
+            food: ['סופרמרקט', 'שוק', 'מאפיה', 'בשרייה', 'חלבי', 'משלוחים', 'מסעדות'],
+            education: ['שכר לימוד', 'ספרים', 'מחברות וכלי כתיבה', 'תחבורה לבית ספר', 'פעילויות', 'שיעורים פרטיים'],
+            health: ['רופא משפחה', 'רופא שיניים', 'תרופות', 'בדיקות', 'משקפיים', 'ביטוח בריאות'],
+            transport: ['דלק', 'אוטובוס', 'מונית', 'רכבת', 'חניה', 'ביטוח רכב', 'תחזוקת רכב'],
+            utilities: ['חשמל', 'מים', 'גז', 'אינטרנט', 'טלפון', 'כבלים', 'אשפה'],
+            clothing: ['בגדים יומיים', 'בגדי שבת', 'נעליים', 'הלבשה תחתונה', 'אביזרים', 'ניקוי יבש'],
+            charity: ['מעשר', 'צדקה קבועה', 'עזרה למשפחות', 'תרומה למוסדות', 'קופת רבנים', 'חירום'],
+            entertainment: ['קולנוע', 'פארקים', 'משחקים', 'ספרים', 'צעצועים', 'חופשות'],
+            other: ['מתנות', 'חגים ומועדים', 'טקסטיל', 'כלי בית', 'קוסמטיקה', 'שונות']
+        };
+
+        // פונקציות מעקב הוצאות
+        function addNewExpense() {
+            document.getElementById('expenseModal').style.display = 'block';
+            document.getElementById('expenseDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('expenseTime').value = new Date().toTimeString().substr(0,5);
+            
+            // עדכון תת-קטגוריות
+            updateSubcategories();
+        }
+
+        function addRecurringExpense() {
+            addNewExpense();
+            document.getElementById('isRecurring').checked = true;
+        }
+
+        function closeExpenseModal() {
+            document.getElementById('expenseModal').style.display = 'none';
+            clearExpenseForm();
+        }
+
+        function clearExpenseForm() {
+            document.getElementById('expenseDescription').value = '';
+            document.getElementById('expenseAmount').value = '';
+            document.getElementById('expenseCategory').value = '';
+            document.getElementById('expenseSubcategory').value = '';
+            document.getElementById('expenseLocation').value = '';
+            document.getElementById('paymentMethod').value = 'cash';
+            document.getElementById('expenseFor').value = '';
+            document.getElementById('expenseNotes').value = '';
+            document.getElementById('isRecurring').checked = false;
+            document.getElementById('isNecessary').checked = true;
+        }
+
+        function updateSubcategories() {
+            const category = document.getElementById('expenseCategory').value;
+            const subcategorySelect = document.getElementById('expenseSubcategory');
+            
+            subcategorySelect.innerHTML = '<option value="">בחר תת-קטגוריה</option>';
+            
+            if (category && subcategories[category]) {
+                subcategories[category].forEach(sub => {
+                    const option = document.createElement('option');
+                    option.value = sub;
+                    option.textContent = sub;
+                    subcategorySelect.appendChild(option);
+                });
+            }
+        }
+
+        function saveExpense() {
+            try {
+                const expense = {
+                    id: Date.now() + Math.random(),
+                    date: document.getElementById('expenseDate').value,
+                    time: document.getElementById('expenseTime').value,
+                    description: document.getElementById('expenseDescription').value,
+                    amount: parseFloat(document.getElementById('expenseAmount').value),
+                    category: document.getElementById('expenseCategory').value,
+                    subcategory: document.getElementById('expenseSubcategory').value,
+                    location: document.getElementById('expenseLocation').value,
+                    paymentMethod: document.getElementById('paymentMethod').value,
+                    expenseFor: document.getElementById('expenseFor').value,
+                    notes: document.getElementById('expenseNotes').value,
+                    isRecurring: document.getElementById('isRecurring').checked,
+                    isNecessary: document.getElementById('isNecessary').checked,
+                    createdAt: new Date().toISOString()
+                };
+
+                // בדיקת שדות חובה
+                if (!expense.date || !expense.description || !expense.amount || !expense.category) {
+                    showAlert('אנא מלא את כל השדות החובה', 'error');
+                    return;
+                }
+
+                expensesData.push(expense);
+                saveExpensesToStorage();
+                displayExpenses();
+                updateExpensesSummary();
+                updateTotalExpenses(); // עדכון הסיכום הכללי
+                
+                closeExpenseModal();
+                showAlert('הוצאה נשמרה בהצלחה!', 'success');
+                
+            } catch (error) {
+                console.error('Error saving expense:', error);
+                showAlert('שגיאה בשמירת ההוצאה', 'error');
+            }
+        }
+
+        function saveAndAddAnother() {
+            saveExpense();
+            if (document.getElementById('expenseModal').style.display === 'none') {
+                addNewExpense();
+            }
+        }
+
+        function saveExpensesToStorage() {
+            try {
+                localStorage.setItem('expensesData', JSON.stringify(expensesData));
+            } catch (error) {
+                console.error('Error saving expenses to storage:', error);
+            }
+        }
+
+        function loadExpensesFromStorage() {
+            try {
+                const saved = localStorage.getItem('expensesData');
+                if (saved) {
+                    expensesData = JSON.parse(saved);
+                    displayExpenses();
+                    updateExpensesSummary();
+                }
+            } catch (error) {
+                console.error('Error loading expenses from storage:', error);
+            }
+        }
+
+        function displayExpenses() {
+            const container = document.getElementById('expensesList');
+            filteredExpenses = [...expensesData];
+            
+            if (filteredExpenses.length === 0) {
+                container.innerHTML = `
+                    <div style="padding: 40px; text-align: center; color: #666;">
+                        <p>🛒 עדיין לא נוספו הוצאות</p>
+                        <p>לחץ על "הוסף הוצאה חדשה" כדי להתחיל</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '';
+            filteredExpenses.forEach(expense => {
+                const categoryIcon = getCategoryIcon(expense.category);
+                const paymentIcon = getPaymentMethodIcon(expense.paymentMethod);
+                
+                html += `
+                    <div style="border-bottom: 1px solid #eee; padding: 15px; display: flex; align-items: center; transition: background 0.2s;" 
+                         onmouseover="this.style.background='#f8f9fa'" onmouseout="this.style.background='white'">
+                        
+                        <div style="font-size: 2em; margin-left: 15px;">${categoryIcon}</div>
+                        
+                        <div style="flex: 1;">
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <div>
+                                    <h5 style="margin: 0; color: #2c3e50;">${expense.description}</h5>
+                                    <p style="margin: 5px 0; color: #666; font-size: 0.9em;">
+                                        📅 ${new Date(expense.date).toLocaleDateString('he-IL')} 
+                                        ${expense.time ? '⏰ ' + expense.time : ''}
+                                        ${expense.location ? '📍 ' + expense.location : ''}
+                                    </p>
+                                    ${expense.subcategory ? `<span style="background: #e8f4fd; color: #2980b9; padding: 2px 8px; border-radius: 12px; font-size: 0.8em;">${expense.subcategory}</span>` : ''}
+                                    ${expense.expenseFor ? `<span style="background: #fff3cd; color: #856404; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; margin-right: 5px;">👥 ${expense.expenseFor}</span>` : ''}
+                                </div>
+                                
+                                <div style="text-align: left;">
+                                    <div style="font-size: 1.2em; font-weight: bold; color: #e74c3c;">₪${expense.amount.toLocaleString()}</div>
+                                    <div style="font-size: 0.8em; color: #666;">${paymentIcon} ${getPaymentMethodName(expense.paymentMethod)}</div>
+                                    ${expense.isRecurring ? '<div style="font-size: 0.8em; color: #f39c12;">🔄 חוזר</div>' : ''}
+                                    ${!expense.isNecessary ? '<div style="font-size: 0.8em; color: #9b59b6;">🎯 לא הכרחי</div>' : ''}
+                                </div>
+                            </div>
+                            
+                            ${expense.notes ? `<p style="margin: 8px 0 0 0; color: #666; font-size: 0.85em; font-style: italic;">💬 ${expense.notes}</p>` : ''}
+                        </div>
+                        
+                        <div style="margin-right: 15px;">
+                            <button onclick="editExpense('${expense.id}')" style="background: #3498db; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; margin: 2px;">✏️</button>
+                            <button onclick="deleteExpense('${expense.id}')" style="background: #e74c3c; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; margin: 2px;">🗑️</button>
+                            <button onclick="duplicateExpense('${expense.id}')" style="background: #95a5a6; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; margin: 2px;">📋</button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+
+        function getCategoryIcon(category) {
+            const icons = {
+                housing: '🏠',
+                food: '🛒',
+                education: '📚',
+                health: '❤️',
+                transport: '🚌',
+                utilities: '⚡',
+                clothing: '👕',
+                charity: '🎗️',
+                events: '🎉',
+                unexpected: '⚡',
+                financial: '💳',
+                entertainment: '🎯',
+                personal: '👤',
+                household: '🏠',
+                professional: '💼',
+                gifts: '🎁',
+                other: '📝'
+            };
+            return icons[category] || '📝';
+        }
+
+        function getPaymentMethodIcon(method) {
+            const icons = {
+                cash: '💵',
+                credit: '💳',
+                debit: '💳',
+                bank_transfer: '🏦',
+                check: '📝',
+                app: '📱',
+                other: '🔄'
+            };
+            return icons[method] || '💵';
+        }
+
+        function getPaymentMethodName(method) {
+            const names = {
+                cash: 'מזומן',
+                credit: 'אשראי',
+                debit: 'חיוב',
+                bank_transfer: 'העברה',
+                check: 'צ\'ק',
+                app: 'אפליקציה',
+                other: 'אחר'
+            };
+            return names[method] || 'מזומן';
+        }
+
+        function updateExpensesSummary() {
+            const currentMonth = new Date().getMonth();
+            const currentYear = new Date().getFullYear();
+            
+            const monthlyExpenses = filteredExpenses.filter(expense => {
+                const expenseDate = new Date(expense.date);
+                return expenseDate.getMonth() === currentMonth && expenseDate.getFullYear() === currentYear;
+            });
+
+            const totalSum = monthlyExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+            const avgExpense = monthlyExpenses.length > 0 ? totalSum / monthlyExpenses.length : 0;
+            
+            // חישוב קטגוריה הגדולה ביותר
+            const categoryTotals = {};
+            monthlyExpenses.forEach(expense => {
+                categoryTotals[expense.category] = (categoryTotals[expense.category] || 0) + expense.amount;
+            });
+            
+            const biggestCategory = Object.keys(categoryTotals).reduce((a, b) => 
+                categoryTotals[a] > categoryTotals[b] ? a : b, '');
+
+            // עדכון התצוגה
+            document.getElementById('totalExpensesSum').textContent = formatCurrency(totalSum);
+            document.getElementById('expenseCount').textContent = monthlyExpenses.length;
+            document.getElementById('avgExpense').textContent = formatCurrency(avgExpense);
+            document.getElementById('biggestCategory').textContent = biggestCategory ? getCategoryIcon(biggestCategory) + ' ' + getCategoryName(biggestCategory) : '-';
+        }
+
+        function getCategoryName(category) {
+            const names = {
+                housing: 'דיור',
+                food: 'מזון',
+                education: 'חינוך',
+                health: 'בריאות',
+                transport: 'תחבורה',
+                utilities: 'שירותים',
+                clothing: 'ביגוד',
+                charity: 'צדקה',
+                events: 'אירועים',
+                unexpected: 'הוצאות פתע',
+                financial: 'עמלות וריביות',
+                entertainment: 'בילויים',
+                personal: 'הוצאות אישיות',
+                household: 'ציוד בית',
+                professional: 'מקצועיות',
+                gifts: 'מתנות',
+                other: 'אחר'
+            };
+            return names[category] || 'אחר';
+        }
+
+        function deleteExpense(expenseId) {
+            if (confirm('האם אתה בטוח שברצונך למחוק הוצאה זו?')) {
+                expensesData = expensesData.filter(expense => expense.id != expenseId);
+                saveExpensesToStorage();
+                displayExpenses();
+                updateExpensesSummary();
+                updateTotalExpenses();
+                showAlert('הוצאה נמחקה בהצלחה', 'success');
+            }
+        }
+
+        function editExpense(expenseId) {
+            const expense = expensesData.find(exp => exp.id == expenseId);
+            if (!expense) return;
+
+            // מילוי הטופס עם הנתונים הקיימים
+            document.getElementById('expenseDate').value = expense.date;
+            document.getElementById('expenseTime').value = expense.time || '';
+            document.getElementById('expenseDescription').value = expense.description;
+            document.getElementById('expenseAmount').value = expense.amount;
+            document.getElementById('expenseCategory').value = expense.category;
+            updateSubcategories();
+            document.getElementById('expenseSubcategory').value = expense.subcategory || '';
+            document.getElementById('expenseLocation').value = expense.location || '';
+            document.getElementById('paymentMethod').value = expense.paymentMethod;
+            document.getElementById('expenseFor').value = expense.expenseFor || '';
+            document.getElementById('expenseNotes').value = expense.notes || '';
+            document.getElementById('isRecurring').checked = expense.isRecurring;
+            document.getElementById('isNecessary').checked = expense.isNecessary;
+
+            // שמירת מזהה ההוצאה לעדכון
+            document.getElementById('expenseModal').setAttribute('data-edit-id', expenseId);
+            document.getElementById('expenseModal').style.display = 'block';
+        }
+
+        function duplicateExpense(expenseId) {
+            const expense = expensesData.find(exp => exp.id == expenseId);
+            if (!expense) return;
+
+            // מילוי הטופס עם הנתונים הקיימים
+            document.getElementById('expenseDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('expenseTime').value = new Date().toTimeString().substr(0,5);
+            document.getElementById('expenseDescription').value = expense.description;
+            document.getElementById('expenseAmount').value = expense.amount;
+            document.getElementById('expenseCategory').value = expense.category;
+            updateSubcategories();
+            document.getElementById('expenseSubcategory').value = expense.subcategory || '';
+            document.getElementById('expenseLocation').value = expense.location || '';
+            document.getElementById('paymentMethod').value = expense.paymentMethod;
+            document.getElementById('expenseFor').value = expense.expenseFor || '';
+            document.getElementById('expenseNotes').value = expense.notes || '';
+            document.getElementById('isRecurring').checked = expense.isRecurring;
+            document.getElementById('isNecessary').checked = expense.isNecessary;
+
+            document.getElementById('expenseModal').style.display = 'block';
+        }
+
+        function applyFilters() {
+            const fromDate = document.getElementById('filterFromDate').value;
+            const toDate = document.getElementById('filterToDate').value;
+            const category = document.getElementById('filterCategory').value;
+            const searchText = document.getElementById('searchText').value.toLowerCase();
+            const amountFrom = parseFloat(document.getElementById('filterAmountFrom').value) || 0;
+            const amountTo = parseFloat(document.getElementById('filterAmountTo').value) || Infinity;
+
+            filteredExpenses = expensesData.filter(expense => {
+                const expenseDate = new Date(expense.date);
+                const matchDate = (!fromDate || expenseDate >= new Date(fromDate)) && 
+                                 (!toDate || expenseDate <= new Date(toDate));
+                const matchCategory = !category || expense.category === category;
+                const matchText = !searchText || 
+                                 expense.description.toLowerCase().includes(searchText) ||
+                                 (expense.location && expense.location.toLowerCase().includes(searchText)) ||
+                                 (expense.notes && expense.notes.toLowerCase().includes(searchText));
+                const matchAmount = expense.amount >= amountFrom && expense.amount <= amountTo;
+
+                return matchDate && matchCategory && matchText && matchAmount;
+            });
+
+            displayExpenses();
+            updateExpensesSummary();
+            showAlert(`נמצאו ${filteredExpenses.length} הוצאות`, 'info');
+        }
+
+        function clearFilters() {
+            document.getElementById('filterFromDate').value = '';
+            document.getElementById('filterToDate').value = '';
+            document.getElementById('filterCategory').value = '';
+            document.getElementById('searchText').value = '';
+            document.getElementById('filterAmountFrom').value = '';
+            document.getElementById('filterAmountTo').value = '';
+            
+            filteredExpenses = [...expensesData];
+            displayExpenses();
+            updateExpensesSummary();
+        }
+
+        function sortExpenses() {
+            const sortBy = document.getElementById('sortBy').value;
+            
+            filteredExpenses.sort((a, b) => {
+                switch(sortBy) {
+                    case 'date-desc':
+                        return new Date(b.date) - new Date(a.date);
+                    case 'date-asc':
+                        return new Date(a.date) - new Date(b.date);
+                    case 'amount-desc':
+                        return b.amount - a.amount;
+                    case 'amount-asc':
+                        return a.amount - b.amount;
+                    case 'category':
+                        return a.category.localeCompare(b.category);
+                    default:
+                        return 0;
+                }
+            });
+            
+            displayExpenses();
+        }
+
+        function bulkImport() {
+            document.getElementById('bulkImportModal').style.display = 'block';
+        }
+
+        function closeBulkImportModal() {
+            document.getElementById('bulkImportModal').style.display = 'none';
+            document.getElementById('bulkExpenseData').value = '';
+        }
+
+        function processBulkImport() {
+            try {
+                const data = document.getElementById('bulkExpenseData').value;
+                const lines = data.split('\n').filter(line => line.trim());
+                let imported = 0;
+                let errors = [];
+
+                lines.forEach((line, index) => {
+                    const parts = line.split(',').map(part => part.trim());
+                    
+                    if (parts.length >= 4) {
+                        const expense = {
+                            id: Date.now() + Math.random() + index,
+                            date: parts[0],
+                            description: parts[1],
+                            amount: parseFloat(parts[2]),
+                            category: parts[3],
+                            subcategory: parts[4] || '',
+                            location: parts[5] || '',
+                            paymentMethod: parts[6] || 'cash',
+                            expenseFor: parts[7] || '',
+                            notes: parts[8] || '',
+                            isRecurring: false,
+                            isNecessary: true,
+                            createdAt: new Date().toISOString(),
+                            time: ''
+                        };
+
+                        if (expense.date && expense.description && !isNaN(expense.amount) && expense.category) {
+                            expensesData.push(expense);
+                            imported++;
+                        } else {
+                            errors.push(`שורה ${index + 1}: נתונים לא תקינים`);
+                        }
+                    } else {
+                        errors.push(`שורה ${index + 1}: מספר שדות לא מספיק`);
+                    }
+                });
+
+                saveExpensesToStorage();
+                displayExpenses();
+                updateExpensesSummary();
+                updateTotalExpenses();
+                
+                closeBulkImportModal();
+                
+                if (imported > 0) {
+                    showAlert(`יובאו ${imported} הוצאות בהצלחה!`, 'success');
+                }
+                
+                if (errors.length > 0) {
+                    console.warn('Bulk import errors:', errors);
+                    showAlert(`${errors.length} שורות לא יובאו עקב שגיאות`, 'warning');
+                }
+                
+            } catch (error) {
+                console.error('Error in bulk import:', error);
+                showAlert('שגיאה בייבוא המוני', 'error');
+            }
+        }
+
+        function importFromReceipt() {
+            showAlert('תכונה זו תהיה זמינה בגרסאות עתידיות - ניתן להוסיף הוצאות ידנית', 'info');
+            addNewExpense();
+        }
+
+        function exportExpensesToExcel() {
+            try {
+                const wb = XLSX.utils.book_new();
+                
+                // הכנת נתונים לייצוא
+                const exportData = [
+                    ['תאריך', 'שעה', 'תיאור', 'סכום', 'קטגוריה', 'תת-קטגוריה', 'מקום', 'אמצעי תשלום', 'עבור מי', 'הערות', 'חוזר', 'הכרחי']
+                ];
+
+                expensesData.forEach(expense => {
+                    exportData.push([
+                        expense.date,
+                        expense.time || '',
+                        expense.description,
+                        expense.amount,
+                        getCategoryName(expense.category),
+                        expense.subcategory || '',
+                        expense.location || '',
+                        getPaymentMethodName(expense.paymentMethod),
+                        expense.expenseFor || '',
+                        expense.notes || '',
+                        expense.isRecurring ? 'כן' : 'לא',
+                        expense.isNecessary ? 'כן' : 'לא'
+                    ]);
+                });
+
+                // יצירת גליון
+                const ws = XLSX.utils.aoa_to_sheet(exportData);
+                
+                // עיצוב הגליון
+                ws['!cols'] = [
+                    { wch: 12 }, // תאריך
+                    { wch: 8 },  // שעה
+                    { wch: 25 }, // תיאור
+                    { wch: 10 }, // סכום
+                    { wch: 12 }, // קטגוריה
+                    { wch: 15 }, // תת-קטגוריה
+                    { wch: 15 }, // מקום
+                    { wch: 12 }, // תשלום
+                    { wch: 12 }, // עבור מי
+                    { wch: 20 }, // הערות
+                    { wch: 8 },  // חוזר
+                    { wch: 8 }   // הכרחי
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, 'הוצאות מפורטות');
+
+                // גליון סיכום לפי קטגוריות
+                const categorySummary = [['קטגוריה', 'סה"כ סכום', 'מספר הוצאות', 'ממוצע']];
+                const categoryTotals = {};
+                const categoryCounts = {};
+
+                expensesData.forEach(expense => {
+                    const cat = expense.category;
+                    categoryTotals[cat] = (categoryTotals[cat] || 0) + expense.amount;
+                    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+                });
+
+                Object.keys(categoryTotals).forEach(category => {
+                    categorySummary.push([
+                        getCategoryName(category),
+                        categoryTotals[category],
+                        categoryCounts[category],
+                        (categoryTotals[category] / categoryCounts[category]).toFixed(2)
+                    ]);
+                });
+
+                const ws2 = XLSX.utils.aoa_to_sheet(categorySummary);
+                ws2['!cols'] = [{ wch: 15 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
+                XLSX.utils.book_append_sheet(wb, ws2, 'סיכום קטגוריות');
+
+                // הורדת הקובץ
+                const filename = `הוצאות_מפורטות_${new Date().toISOString().split('T')[0]}.xlsx`;
+                XLSX.writeFile(wb, filename);
+
+                showAlert('קובץ Excel עם הוצאות מפורטות הורד בהצלחה!', 'success');
+            } catch (error) {
+                console.error('Error exporting expenses to Excel:', error);
+                showAlert('שגיאה בייצוא הוצאות ל-Excel', 'error');
+            }
+        }
+
+        // עדכון פונקציית updateTotalExpenses לכלול הוצאות מפורטות
+        function updateTotalExpenses() {
+            try {
+                // חישוב מהשדות הבסיסיים
+                const housing = safeNumber(document.getElementById('housing').value);
+                const food = safeNumber(document.getElementById('food').value);
+                const education = safeNumber(document.getElementById('education').value);
+                const health = safeNumber(document.getElementById('health').value);
+                const transport = safeNumber(document.getElementById('transport').value);
+                const utilities = safeNumber(document.getElementById('utilities').value);
+                const clothing = safeNumber(document.getElementById('clothing').value);
+                const charity = safeNumber(document.getElementById('charity').value);
+                
+                // חישוב מההוצאות המפורטות לחודש הנוכחי
+                const currentMonth = new Date().getMonth();
+                const currentYear = new Date().getFullYear();
+                
+                const monthlyDetailedExpenses = expensesData.filter(expense => {
+                    const expenseDate = new Date(expense.date);
+                    return expenseDate.getMonth() === currentMonth && expenseDate.getFullYear() === currentYear;
+                });
+
+                const detailedTotal = monthlyDetailedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+                
+                // סיכום (יכול לבחור בין השיטות או לשלב)
+                const basicTotal = housing + food + education + health + transport + utilities + clothing + charity;
+                const finalTotal = Math.max(basicTotal, detailedTotal); // השתמש בגבוה יותר
+                
+                document.getElementById('totalExpenses').value = finalTotal;
+                calculateBasicAnalysis();
+            } catch (error) {
+                console.error('Error updating total expenses:', error);
+            }
+        }
+
+        // עדכון האתחול לכלול טעינת הוצאות
+        document.addEventListener('DOMContentLoaded', function() {
+            try {
+                // טעינת נתונים מקומיים
+                loadFamilyData();
+                loadExpensesFromStorage(); // טעינת הוצאות
+                
+                // הגדרת event listeners למעקב הוצאות
+                document.getElementById('expenseCategory').addEventListener('change', updateSubcategories);
+                
+                // הגדרת תאריכי ברירת מחדל לסינון
+                const today = new Date();
+                const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+                document.getElementById('filterFromDate').value = firstDayOfMonth.toISOString().split('T')[0];
+                document.getElementById('filterToDate').value = today.toISOString().split('T')[0];
+                
+                // הגדרת Drag & Drop
+                setupDragAndDrop();
+                
+                // עדכון סטטוס סנכרון
+                updateSyncStatus();
+                
+                console.log('מערכת ניהול תקציב חרדית - Excel Sync אותחלה בהצלחה');
+            } catch (error) {
+                console.error('Error initializing system:', error);
+            }
+        });
+
+        // עדכון פונקציית שמירת ההוצאות כשמודיפיקציה
+        function saveExpense() {
+            try {
+                const editId = document.getElementById('expenseModal').getAttribute('data-edit-id');
+                
+                const expense = {
+                    id: editId || (Date.now() + Math.random()),
+                    date: document.getElementById('expenseDate').value,
+                    time: document.getElementById('expenseTime').value,
+                    description: document.getElementById('expenseDescription').value,
+                    amount: parseFloat(document.getElementById('expenseAmount').value),
+                    category: document.getElementById('expenseCategory').value,
+                    subcategory: document.getElementById('expenseSubcategory').value,
+                    location: document.getElementById('expenseLocation').value,
+                    paymentMethod: document.getElementById('paymentMethod').value,
+                    expenseFor: document.getElementById('expenseFor').value,
+                    notes: document.getElementById('expenseNotes').value,
+                    isRecurring: document.getElementById('isRecurring').checked,
+                    isNecessary: document.getElementById('isNecessary').checked,
+                    createdAt: editId ? expensesData.find(e => e.id == editId)?.createdAt : new Date().toISOString(),
+                    updatedAt: editId ? new Date().toISOString() : undefined
+                };
+
+                // בדיקת שדות חובה
+                if (!expense.date || !expense.description || !expense.amount || !expense.category) {
+                    showAlert('אנא מלא את כל השדות החובה', 'error');
+                    return;
+                }
+
+                if (editId) {
+                    // עדכון הוצאה קיימת
+                    const index = expensesData.findIndex(e => e.id == editId);
+                    if (index !== -1) {
+                        expensesData[index] = expense;
+                        showAlert('הוצאה עודכנה בהצלחה!', 'success');
+                    }
+                } else {
+                    // הוספת הוצאה חדשה
+                    expensesData.push(expense);
+                    showAlert('הוצאה נשמרה בהצלחה!', 'success');
+                }
+
+                saveExpensesToStorage();
+                displayExpenses();
+                updateExpensesSummary();
+                updateTotalExpenses();
+                
+                // ניקוי מזהה עריכה
+                document.getElementById('expenseModal').removeAttribute('data-edit-id');
+                closeExpenseModal();
+                
+            } catch (error) {
+                console.error('Error saving expense:', error);
+                showAlert('שגיאה בשמירת ההוצאה', 'error');
+            }
+        }<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="description" content="מערכת ניהול תקציב משפחתי חרדית - עובדת ללא אינטרנט עם קובץ Excel">
+    <title>מערכת ניהול תקציב חרדית - Excel Sync</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+        .hero-section {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .sync-section {
+            background: linear-gradient(135deg, #74b9ff, #0984e3);
+            color: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .form-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #4a90e2;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+        }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label { 
+            display: block; 
+            margin-bottom: 8px; 
+            font-weight: 600; 
+            color: #34495e; 
+        }
+        .input-group input, .input-group select { 
+            width: 100%; 
+            padding: 12px; 
+            border: 2px solid #e3e6eb; 
+            border-radius: 8px; 
+            font-size: 16px; 
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .btn:hover { transform: translateY(-2px); }
+        .btn-success { background: linear-gradient(135deg, #27ae60, #229954); }
+        .btn-warning { background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .btn-excel { background: linear-gradient(135deg, #00a65a, #008d4c); }
+        .btn-upload { background: linear-gradient(135deg, #9b59b6, #8e44ad); }
+
+        .file-drop-zone {
+            border: 3px dashed #bdc3c7;
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s ease;
+            margin: 20px 0;
+            cursor: pointer;
+        }
+
+        .file-drop-zone:hover,
+        .file-drop-zone.dragover {
+            border-color: #3498db;
+            background: #ecf0f1;
+            transform: scale(1.02);
+        }
+
+        .sync-status {
+            background: #d5f4e6;
+            border: 1px solid #27ae60;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            display: none;
+        }
+
+        .sync-status.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        .data-preview {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .tab.active { background: #4a90e2; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; }
+            .tabs { flex-direction: column; }
+            .container { padding: 10px; }
+            .hero-section, .form-section { padding: 20px; }
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        input[type="file"] { display: none; }
+        
+        .progress-bar {
+            background: #ecf0f1;
+            border-radius: 12px;
+            overflow: hidden;
+            height: 24px;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 12px;
+            transition: width 0.5s ease;
+            background: linear-gradient(90deg, #3498db, #2980b9);
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="offline-indicator">💾 עובד ללא אינטרנט - Excel Sync</div>
+
+    <div class="container">
+        <!-- כותרת ראשית -->
+        <div class="hero-section">
+            <h1>💰📊 מערכת ניהול תקציב חרדית מתקדמת</h1>
+            <p style="font-size: 1.3em; color: #7f8c8d; margin-bottom: 20px;">
+                סנכרון מלא עם Excel | עבודה ללא אינטרנט | מותאם למשפחות חרדיות
+            </p>
+            
+            <div style="background: #e8f4fd; border-radius: 15px; padding: 30px; margin: 30px 0; border: 2px solid #3498db;">
+                <h3 style="color: #2980b9; margin-bottom: 15px;">🔄 איך זה עובד?</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; text-align: right;">
+                    <div>
+                        <h4>📥 1. טען קובץ Excel</h4>
+                        <p>העלה את הקובץ שלך או הורד תבנית חדשה</p>
+                    </div>
+                    <div>
+                        <h4>✏️ 2. ערוך באתר או ב-Excel</h4>
+                        <p>עדכן נתונים בכל מקום שנוח לך</p>
+                    </div>
+                    <div>
+                        <h4>🔄 3. סנכרן אוטומטי</h4>
+                        <p>השינויים מתעדכנים בשני הכיוונים</p>
+                    </div>
+                    <div>
+                        <h4>💾 4. שמור ללא אינטרנט</h4>
+                        <p>הכל נשמר מקומית במחשב שלך</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- מעקב הוצאות מפורט -->
+        <div id="detailed-expenses" class="tab-content">
+            <div class="form-section">
+                <h2>💰 מעקב הוצאות מפורט - כל שקל לאן הוא הלך</h2>
+                
+                <!-- כפתורי פעולה מהירה -->
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
+                    <button class="btn btn-success" onclick="addNewExpense()">➕ הוסף הוצאה חדשה</button>
+                    <button class="btn btn-warning" onclick="addRecurringExpense()">🔄 הוסף הוצאה קבועה</button>
+                    <button class="btn" onclick="importFromReceipt()">📷 ייבא מקבלה</button>
+                    <button class="btn" onclick="bulkImport()">📋 ייבוא המוני</button>
+                    <button class="btn btn-excel" onclick="exportExpensesToExcel()">📤 ייצא ל-Excel</button>
+                </div>
+
+                <!-- סינון ומיון -->
+                <div style="background: #f8f9fa; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+                    <h4>🔍 סינון וחיפוש</h4>
+                    <div class="form-grid">
+                        <div class="input-group">
+                            <label>תאריך מ:</label>
+                            <input type="date" id="filterFromDate">
+                        </div>
+                        <div class="input-group">
+                            <label>תאריך עד:</label>
+                            <input type="date" id="filterToDate">
+                        </div>
+                        <div class="input-group">
+                            <label>קטגוריה:</label>
+                            <select id="filterCategory">
+                                <option value="">כל הקטגוריות</option>
+                                <option value="housing">🏠 דיור</option>
+                                <option value="food">🛒 מזון וקניות</option>
+                                <option value="education">📚 חינוך</option>
+                                <option value="health">❤️ בריאות</option>
+                                <option value="transport">🚌 תחבורה</option>
+                                <option value="utilities">⚡ חשמל ומים</option>
+                                <option value="clothing">👕 ביגוד</option>
+                                <option value="charity">🎗️ צדקה</option>
+                                <option value="events">🎉 אירועים ומועדים</option>
+                                <option value="unexpected">⚡ הוצאות פתע</option>
+                                <option value="financial">💳 עמלות וריביות</option>
+                                <option value="entertainment">🎯 בילויים</option>
+                                <option value="personal">👤 הוצאות אישיות</option>
+                                <option value="household">🏠 ציוד בית</option>
+                                <option value="professional">💼 הוצאות מקצועיות</option>
+                                <option value="gifts">🎁 מתנות ותרומות</option>
+                                <option value="other">📝 אחר</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>חיפוש טקסט:</label>
+                            <input type="text" id="searchText" placeholder="חפש תיאור או מקום">
+                        </div>
+                        <div class="input-group">
+                            <label>סכום מ:</label>
+                            <input type="number" id="filterAmountFrom" placeholder="0">
+                        </div>
+                        <div class="input-group">
+                            <label>סכום עד:</label>
+                            <input type="number" id="filterAmountTo" placeholder="1000">
+                        </div>
+                    </div>
+                    <button class="btn btn-success" onclick="applyFilters()" style="margin-top: 15px;">🔍 חפש</button>
+                    <button class="btn" onclick="clearFilters()" style="margin-top: 15px;">❌ נקה סינונים</button>
+                </div>
+
+                <!-- סיכום מהיר -->
+                <div style="background: linear-gradient(135deg, #74b9ff, #0984e3); color: white; border-radius: 15px; padding: 20px; margin-bottom: 20px;">
+                    <h4>📊 סיכום הוצאות תקופה נוכחית</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-top: 15px;">
+                        <div style="text-align: center;">
+                            <div style="font-size: 1.5em; font-weight: bold;" id="totalExpensesSum">₪0</div>
+                            <div style="font-size: 0.9em; opacity: 0.9;">סה"כ הוצאות</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 1.5em; font-weight: bold;" id="expenseCount">0</div>
+                            <div style="font-size: 0.9em; opacity: 0.9;">מספר הוצאות</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 1.5em; font-weight: bold;" id="avgExpense">₪0</div>
+                            <div style="font-size: 0.9em; opacity: 0.9;">ממוצע להוצאה</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 1.5em; font-weight: bold;" id="biggestCategory">-</div>
+                            <div style="font-size: 0.9em; opacity: 0.9;">קטגוריה גדולה</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- רשימת הוצאות -->
+                <div style="background: white; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
+                    <div style="padding: 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+                        <h4>📋 רשימת הוצאות מפורטת</h4>
+                        <div>
+                            <label style="margin-left: 10px;">מיין לפי:</label>
+                            <select id="sortBy" onchange="sortExpenses()">
+                                <option value="date-desc">תאריך (חדש לישן)</option>
+                                <option value="date-asc">תאריך (ישן לחדש)</option>
+                                <option value="amount-desc">סכום (גבוה לנמוך)</option>
+                                <option value="amount-asc">סכום (נמוך לגבוה)</option>
+                                <option value="category">קטגוריה</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div id="expensesList" style="max-height: 600px; overflow-y: auto;">
+                        <!-- כאן יוצגו ההוצאות -->
+                        <div style="padding: 40px; text-align: center; color: #666;">
+                            <p>🛒 עדיין לא נוספו הוצאות</p>
+                            <p>לחץ על "הוסף הוצאה חדשה" כדי להתחיל</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- טופס הוספת הוצאה -->
+            <div id="expenseModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 10000;">
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border-radius: 15px; padding: 30px; width: 90%; max-width: 600px; max-height: 90%; overflow-y: auto;">
+                    <h3 style="margin-bottom: 20px;">➕ הוסף הוצאה חדשה</h3>
+                    
+                    <div class="form-grid">
+                        <div class="input-group">
+                            <label>תאריך:</label>
+                            <input type="date" id="expenseDate" required>
+                        </div>
+                        <div class="input-group">
+                            <label>שעה:</label>
+                            <input type="time" id="expenseTime">
+                        </div>
+                        <div class="input-group">
+                            <label>תיאור הוצאה:</label>
+                            <input type="text" id="expenseDescription" placeholder="למשל: קניות שבועיות ברמי לוי" required>
+                        </div>
+                        <div class="input-group">
+                            <label>סכום (ש"ח):</label>
+                            <input type="number" id="expenseAmount" step="0.01" placeholder="0.00" required>
+                        </div>
+                        <div class="input-group">
+                            <label>קטגוריה:</label>
+                            <select id="expenseCategory" required>
+                                <option value="">בחר קטגוריה</option>
+                                <option value="housing">🏠 דיור (שכירות, ארנונה, ועד בית)</option>
+                                <option value="food">🛒 מזון וקניות (סופר, שוק, מאפיה)</option>
+                                <option value="education">📚 חינוך (שכר לימוד, ספרים, ציוד)</option>
+                                <option value="health">❤️ בריאות (רופא, תרופות, ביטוח)</option>
+                                <option value="transport">🚌 תחבורה (דלק, אוטובוס, מונית)</option>
+                                <option value="utilities">⚡ חשמל ומים (חשמל, מים, גז, אינטרנט)</option>
+                                <option value="clothing">👕 ביגוד (בגדים, נעליים, אביזרים)</option>
+                                <option value="charity">🎗️ צדקה (מעשר, תרומות, עזרה)</option>
+                                <option value="events">🎉 אירועים ומועדים (חתונות, ימי הולדת, חגים)</option>
+                                <option value="unexpected">⚡ הוצאות פתע (תיקונים חירום, קנסות)</option>
+                                <option value="financial">💳 עמלות וריביות (בנק, אשראי, הלוואות)</option>
+                                <option value="entertainment">🎯 בילויים (קולנוע, פארקים, משחקים)</option>
+                                <option value="personal">👤 הוצאות אישיות (מספרה, קוסמטיקה)</option>
+                                <option value="household">🏠 ציוד בית (כלים, ריהוט, מוצרי ניקיון)</option>
+                                <option value="professional">💼 הוצאות מקצועיות (קורסים, כלי עבודה)</option>
+                                <option value="gifts">🎁 מתנות ותרומות (מתנות, נדבות מיוחדות)</option>
+                                <option value="other">📝 אחר</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>תת-קטגוריה:</label>
+                            <select id="expenseSubcategory">
+                                <option value="">בחר תת-קטגוריה</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>מקום הרכישה:</label>
+                            <input type="text" id="expenseLocation" placeholder="למשל: רמי לוי, שופרסל, רשת">
+                        </div>
+                        <div class="input-group">
+                            <label>אמצעי תשלום:</label>
+                            <select id="paymentMethod">
+                                <option value="cash">💵 מזומן</option>
+                                <option value="credit">💳 כרטיס אשראי</option>
+                                <option value="debit">💳 כרטיס חיוב</option>
+                                <option value="bank_transfer">🏦 העברה בנקאית</option>
+                                <option value="check">📝 צ'ק</option>
+                                <option value="app">📱 אפליקציה (ביט, פייבוקס)</option>
+                                <option value="other">🔄 אחר</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>עבור מי:</label>
+                            <input type="text" id="expenseFor" placeholder="למשל: כל המשפחה, הילדים, האבא">
+                        </div>
+                        <div class="input-group">
+                            <label>הערות:</label>
+                            <textarea id="expenseNotes" rows="3" placeholder="הערות נוספות, מספר קבלה, וכו'"></textarea>
+                        </div>
+                        <div class="input-group">
+                            <label>
+                                <input type="checkbox" id="isRecurring"> הוצאה חוזרת (חודשית)
+                            </label>
+                        </div>
+                        <div class="input-group">
+                            <label>
+                                <input type="checkbox" id="isNecessary" checked> הוצאה הכרחית
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- כפתורי פעולה -->
+                    <div style="margin-top: 20px; text-align: center;">
+                        <button class="btn btn-success" onclick="saveExpense()">💾 שמור הוצאה</button>
+                        <button class="btn" onclick="saveAndAddAnother()">💾➕ שמור והוסף עוד</button>
+                        <button class="btn" onclick="closeExpenseModal()" style="background: #95a5a6;">❌ ביטול</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ייבוא המוני -->
+            <div id="bulkImportModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 10000;">
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border-radius: 15px; padding: 30px; width: 90%; max-width: 800px; max-height: 90%; overflow-y: auto;">
+                    <h3 style="margin-bottom: 20px;">📋 ייבוא המוני של הוצאות</h3>
+                    
+                    <div style="background: #e8f4fd; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+                        <h4>💡 כיצד להשתמש:</h4>
+                        <p>1. הכן רשימה בפורמט: תאריך, תיאור, סכום, קטגוריה</p>
+                        <p>2. הדבק את הרשימה בתיבה למטה</p>
+                        <p>3. לחץ "ייבא הוצאות"</p>
+                        <p><strong>דוגמה:</strong></p>
+                        <code style="background: #f8f9fa; padding: 10px; border-radius: 5px; display: block; margin-top: 10px;">
+2025-01-15, קניות רמי לוי, 450, food<br>
+2025-01-15, דלק פז, 200, transport<br>
+2025-01-16, שכר לימוד, 800, education
+                        </code>
+                    </div>
+
+                    <div class="input-group">
+                        <label>הדבק רשימת הוצאות:</label>
+                        <textarea id="bulkExpenseData" rows="10" placeholder="הדבק כאן את רשימת ההוצאות..."></textarea>
+                    </div>
+
+                    <div style="margin-top: 20px; text-align: center;">
+                        <button class="btn btn-success" onclick="processBulkImport()">📥 ייבא הוצאות</button>
+                        <button class="btn" onclick="closeBulkImportModal()" style="background: #95a5a6;">❌ ביטול</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- סנכרון Excel -->
+        <div class="sync-section">
+            <h2>📊 מרכז סנכרון Excel</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 20px;">
+                
+                <!-- העלאת קובץ -->
+                <div style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
+                    <h3>📂 טען קובץ Excel קיים</h3>
+                    <div class="file-drop-zone" onclick="document.getElementById('excelFileInput').click()">
+                        <p style="font-size: 1.2em; margin-bottom: 10px;">🗂️</p>
+                        <p>גרור קובץ Excel לכאן או לחץ לבחירה</p>
+                        <small>תומך ב: .xlsx, .xls</small>
+                    </div>
+                    <input type="file" id="excelFileInput" accept=".xlsx,.xls" onchange="loadExcelFile(this.files[0])">
+                </div>
+
+                <!-- הורדת תבנית -->
+                <div style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
+                    <h3>📋 תבנית Excel חדשה</h3>
+                    <p style="margin-bottom: 15px;">הורד תבנית מוכנה עם כל הקטגוריות</p>
+                    <button class="btn btn-excel" onclick="downloadExcelTemplate()" style="width: 100%;">
+                        📥 הורד תבנית Excel מלאה
+                    </button>
+                    <button class="btn btn-warning" onclick="downloadBasicTemplate()" style="width: 100%; margin-top: 10px;">
+                        📄 הורד תבנית בסיסית
+                    </button>
+                </div>
+
+                <!-- סטטוס סנכרון -->
+                <div style="background: rgba(255,255,255,0.1); border-radius: 10px; padding: 20px;">
+                    <h3>🔄 סטטוס סנכרון</h3>
+                    <div id="syncStatus">
+                        <p>📭 לא נטען קובץ Excel</p>
+                    </div>
+                    <button class="btn btn-success" onclick="exportToExcel()" id="exportBtn" style="width: 100%; margin-top: 10px;" disabled>
+                        📤 עדכן את קובץ Excel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- תצוגת נתונים מקובץ -->
+        <div id="excelDataPreview" class="form-section" style="display: none;">
+            <h2>📊 תצוגת נתונים מקובץ Excel</h2>
+            <div id="dataPreviewContent" class="data-preview"></div>
+            <button class="btn btn-success" onclick="importFromPreview()" style="width: 100%;">
+                📥 ייבא נתונים לטופס
+            </button>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab(event, 'data-entry')">📝 הזנת נתונים</div>
+            <div class="tab" onclick="switchTab(event, 'detailed-expenses')">💰 מעקב מפורט</div>
+            <div class="tab" onclick="switchTab(event, 'analysis')">📊 ניתוח</div>
+            <div class="tab" onclick="switchTab(event, 'charts')">📈 גרפים</div>
+            <div class="tab" onclick="switchTab(event, 'reports')">🖨️ דוחות</div>
+        </div>
+
+        <!-- הזנת נתונים -->
+        <div id="data-entry" class="tab-content active">
+            <div class="form-section">
+                <h2>📝 הזנת נתונים בסיסיים</h2>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>שם המשפחה:</label>
+                            <input type="text" id="familyName" placeholder="משפחת כהן" oninput="autoSave()">
+                        </div>
+                        <div class="input-group">
+                            <label>עיר מגורים:</label>
+                            <select id="city" onchange="updateCityData(); autoSave();">
+                                <option value="">בחר עיר</option>
+                                <option value="jerusalem">ירושלים</option>
+                                <option value="bnei-brak">בני ברק</option>
+                                <option value="beit-shemesh">בית שמש</option>
+                                <option value="modiin-illit">מודיעין עילית</option>
+                                <option value="beitar-illit">ביתר עילית</option>
+                                <option value="elad">אלעד</option>
+                                <option value="other">אחר</option>
+                            </select>
+                            <div id="cityInfo" style="font-size: 0.9em; color: #666; margin-top: 5px;"></div>
+                        </div>
+                        <div class="input-group">
+                            <label>מספר ילדים:</label>
+                            <input type="number" id="totalChildren" min="0" max="15" oninput="calculateChildAllowance(); autoSave();">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>הכנסה חודשית כוללת (נטו):</label>
+                            <input type="number" id="totalIncome" placeholder="כל ההכנסות יחד" oninput="calculateBasicAnalysis(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>הוצאות חודשיות כוללות:</label>
+                            <input type="number" id="totalExpenses" placeholder="כל ההוצאות יחד" oninput="calculateBasicAnalysis(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>סה"כ חובות:</label>
+                            <input type="number" id="totalDebts" placeholder="כל החובות" oninput="calculateBasicAnalysis(); autoSave();">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #e8f4fd; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h4 style="color: #2980b9;">📊 תוצאות מיידיות:</h4>
+                    <div id="quickResults" style="font-size: 1.1em; margin-top: 15px;">
+                        <p><strong>יתרה חודשית:</strong> <span id="monthlyBalance">₪0</span></p>
+                        <p><strong>סטטוס פיננסי:</strong> <span id="financialStatus">הזן נתונים לחישוב</span></p>
+                        <p><strong>המלצה:</strong> <span id="recommendation">הזן נתונים לקבלת המלצה</span></p>
+                        <p><strong>צדקה מומלצת (מעשר):</strong> <span id="recommendedCharity">₪0</span></p>
+                    </div>
+                    
+                    <!-- מד בריאות פיננסית -->
+                    <div style="margin-top: 20px;">
+                        <h5 style="margin-bottom: 10px;">מד בריאות פיננסית:</h5>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="healthMeter" style="width: 0%;"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.8em; color: #666; margin-top: 5px;">
+                            <span>🚨 קריטי</span>
+                            <span>⚠️ זהיר</span>
+                            <span>✅ טוב</span>
+                            <span>🌟 מצוין</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- הזנה מפורטת -->
+            <div class="form-section">
+                <h2>📋 הזנה מפורטת</h2>
+                
+                <h3>💰 פירוט הכנסות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>משכורת האב:</label>
+                            <input type="number" id="fatherSalary" oninput="updateTotalIncome(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>משכורת האם:</label>
+                            <input type="number" id="motherSalary" oninput="updateTotalIncome(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>קצבאות ילדים:</label>
+                            <input type="number" id="childAllowance" readonly style="background: #f8f9fa;">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>מלגת אברך:</label>
+                            <input type="number" id="kollel" placeholder="עד 1,040 ש״ח" oninput="updateTotalIncome(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות נוספות:</label>
+                            <input type="number" id="otherIncome" oninput="updateTotalIncome(); autoSave();">
+                        </div>
+                        <div class="input-group">
+                            <label>תמיכה ממשפחה:</label>
+                            <input type="number" id="familySupport" oninput="updateTotalIncome(); autoSave();">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- הזנה מפורטת -->
+                <div class="form-section">
+                    <h2>📋 הזנה מפורטת</h2>
+                    
+                    <h3>💰 פירוט הכנסות</h3>
+                    <div class="form-grid">
+                        <div>
+                            <div class="input-group">
+                                <label>משכורת האב:</label>
+                                <input type="number" id="fatherSalary" oninput="updateTotalIncome(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>משכורת האם:</label>
+                                <input type="number" id="motherSalary" oninput="updateTotalIncome(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>קצבאות ילדים:</label>
+                                <input type="number" id="childAllowance" readonly style="background: #f8f9fa;">
+                            </div>
+                        </div>
+                        <div>
+                            <div class="input-group">
+                                <label>מלגת אברך:</label>
+                                <input type="number" id="kollel" placeholder="עד 1,040 ש״ח" oninput="updateTotalIncome(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>הכנסות נוספות:</label>
+                                <input type="number" id="otherIncome" oninput="updateTotalIncome(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>תמיכה ממשפחה:</label>
+                                <input type="number" id="familySupport" oninput="updateTotalIncome(); autoSave();">
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3>📝 פירוט הוצאות בסיסיות</h3>
+                    <div class="form-grid">
+                        <div>
+                            <div class="input-group">
+                                <label>🏠 דיור:</label>
+                                <input type="number" id="housing" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>🛒 מזון וקניות:</label>
+                                <input type="number" id="food" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>📚 חינוך:</label>
+                                <input type="number" id="education" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>❤️ בריאות:</label>
+                                <input type="number" id="health" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>🎗️ צדקה:</label>
+                                <input type="number" id="charity" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                        </div>
+                        <div>
+                            <div class="input-group">
+                                <label>🚌 תחבורה:</label>
+                                <input type="number" id="transport" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>⚡ חשמל ומים:</label>
+                                <input type="number" id="utilities" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>👕 ביגוד:</label>
+                                <input type="number" id="clothing" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>🎉 אירועים ומועדים:</label>
+                                <input type="number" id="events" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>⚡ הוצאות פתע:</label>
+                                <input type="number" id="unexpected" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3>💳 הוצאות נוספות</h3>
+                    <div class="form-grid">
+                        <div>
+                            <div class="input-group">
+                                <label>💳 עמלות וריביות:</label>
+                                <input type="number" id="financial" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>🎯 בילויים:</label>
+                                <input type="number" id="entertainment" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>👤 הוצאות אישיות:</label>
+                                <input type="number" id="personal" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                        </div>
+                        <div>
+                            <div class="input-group">
+                                <label>🏠 ציוד בית:</label>
+                                <input type="number" id="household" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>💼 הוצאות מקצועיות:</label>
+                                <input type="number" id="professional" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                            <div class="input-group">
+                                <label>🎁 מתנות ותרומות:</label>
+                                <input type="number" id="gifts" oninput="updateTotalExpenses(); autoSave();">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ניתוח -->
+        <div id="analysis" class="tab-content">
+            <div class="form-section">
+                <h2>📊 ניתוח תקציבי מתקדם</h2>
+                <div id="analysisResults">
+                    <p>הזן נתונים כדי לראות ניתוח מפורט</p>
+                </div>
+                <button class="btn btn-success" onclick="generateDetailedAnalysis()" style="width: 100%; font-size: 1.2em;">
+                    🔍 יצר ניתוח מפורט
+                </button>
+            </div>
+        </div>
+
+        <!-- גרפים -->
+        <div id="charts" class="tab-content">
+            <div class="form-section">
+                <h2>📈 גרפים ונתונים</h2>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+                    <div style="background: white; padding: 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
+                        <h4>📊 חלוקת הוצאות</h4>
+                        <canvas id="expenseChart" width="300" height="200"></canvas>
+                    </div>
+                    <div style="background: white; padding: 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
+                        <h4>💰 השוואה תקציבית</h4>
+                        <div id="budgetComparison" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                            <p>טען נתונים לצפייה בגרף</p>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-success" onclick="generateCharts()" style="width: 100%; margin-top: 15px;">
+                    📊 עדכן גרפים
+                </button>
+            </div>
+        </div>
+
+        <!-- דוחות -->
+        <div id="reports" class="tab-content">
+            <div class="form-section">
+                <h2>🖨️ דוחות ויצוא</h2>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px;">
+                    <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #27ae60;">
+                        <h4>📊 עדכון קובץ Excel</h4>
+                        <p>עדכן את קובץ Excel עם הנתונים החדשים</p>
+                        <button class="btn btn-excel" onclick="exportToExcel()" style="width: 100%; margin-top: 10px;">
+                            📤 עדכן Excel
+                        </button>
+                    </div>
+                    <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #3498db;">
+                        <h4>🖨️ דוח להדפסה</h4>
+                        <p>דוח מעוצב להדפסה</p>
+                        <button class="btn" onclick="printReport()" style="width: 100%; margin-top: 10px;">
+                            🖨️ הדפס דוח
+                        </button>
+                    </div>
+                    <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 4px solid #f39c12;">
+                        <h4>📧 שליחה למייל</h4>
+                        <p>שלח דוח בדוא"ל</p>
+                        <button class="btn btn-warning" onclick="emailReport()" style="width: 100%; margin-top: 10px;">
+                            📧 שלח במייל
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // משתנים גלובליים
+        let currentExcelData = null;
+        let familyData = {};
+        let autoSaveTimer = null;
+
+        // פונקציות עזר
+        function safeNumber(value) {
+            const num = parseFloat(value) || 0;
+            return isNaN(num) ? 0 : num;
+        }
+
+        function formatCurrency(amount) {
+            return `₪${amount.toLocaleString()}`;
+        }
+
+        function showAlert(message, type = 'info') {
+            const alertDiv = document.createElement('div');
+            alertDiv.style.cssText = `
+                position: fixed; top: 100px; left: 20px; right: 20px; 
+                background: ${type === 'success' ? '#d4edda' : type === 'error' ? '#f8d7da' : '#d1ecf1'};
+                color: ${type === 'success' ? '#155724' : type === 'error' ? '#721c24' : '#0c5460'};
+                padding: 15px; border-radius: 8px; z-index: 9999; 
+                max-width: 500px; margin: 0 auto; text-align: center;
+                animation: slideIn 0.3s ease;
+            `;
+            alertDiv.textContent = message;
+            document.body.appendChild(alertDiv);
+            
+            setTimeout(() => {
+                if (alertDiv.parentNode) {
+                    alertDiv.parentNode.removeChild(alertDiv);
+                }
+            }, 3000);
+        }
+
+        // שמירה אוטומטית
+        function autoSave() {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(() => {
+                saveFamilyData();
+                updateSyncStatus();
+            }, 1000);
+        }
+
+        // שמירת נתונים מקומית
+        function saveFamilyData() {
+            try {
+                familyData = {
+                    familyName: document.getElementById('familyName').value,
+                    city: document.getElementById('city').value,
+                    totalChildren: document.getElementById('totalChildren').value,
+                    totalIncome: document.getElementById('totalIncome').value,
+                    totalExpenses: document.getElementById('totalExpenses').value,
+                    totalDebts: document.getElementById('totalDebts').value,
+                    fatherSalary: document.getElementById('fatherSalary').value,
+                    motherSalary: document.getElementById('motherSalary').value,
+                    kollel: document.getElementById('kollel').value,
+                    otherIncome: document.getElementById('otherIncome').value,
+                    familySupport: document.getElementById('familySupport').value,
+                    housing: document.getElementById('housing').value,
+                    food: document.getElementById('food').value,
+                    education: document.getElementById('education').value,
+                    health: document.getElementById('health').value,
+                    transport: document.getElementById('transport').value,
+                    utilities: document.getElementById('utilities').value,
+                    clothing: document.getElementById('clothing').value,
+                    charity: document.getElementById('charity').value,
+                    lastUpdated: new Date().toISOString()
+                };
+                
+                // שמירה ב-localStorage
+                localStorage.setItem('familyBudgetData', JSON.stringify(familyData));
+            } catch (error) {
+                console.error('Error saving family data:', error);
+            }
+        }
+
+        // תיקון טעינת נתונים עם בדיקות ביטחון מלאות
+        function loadFamilyData() {
+            try {
+                const saved = localStorage.getItem('familyBudgetData');
+                if (saved) {
+                    familyData = JSON.parse(saved);
+                    
+                    // עדכון הטופס עם בדיקת קיום האלמנטים
+                    Object.keys(familyData).forEach(key => {
+                        const element = document.getElementById(key);
+                        if (element && familyData[key] !== undefined && familyData[key] !== null) {
+                            element.value = familyData[key];
+                        }
+                    });
+                    
+                    // חישובים עם בדיקת קיום פונקציות
+                    if (typeof calculateChildAllowance === 'function') {
+                        calculateChildAllowance();
+                    }
+                    if (typeof updateTotalIncome === 'function') {
+                        updateTotalIncome();
+                    }
+                    if (typeof updateTotalExpenses === 'function') {
+                        updateTotalExpenses();
+                    }
+                    if (typeof calculateBasicAnalysis === 'function') {
+                        calculateBasicAnalysis();
+                    }
+                    if (typeof updateCityData === 'function') {
+                        updateCityData();
+                    }
+                    
+                    showAlert('נתונים נטענו מהזיכרון המקומי', 'success');
+                }
+            } catch (error) {
+                console.error('Error loading family data:', error);
+                showAlert('שגיאה בטעינת נתונים', 'warning');
+            }
+        }
+
+        // תיקון פונקציית הוספת event listeners לקטגוריות החדשות
+        function addEventListenersToNewCategories() {
+            try {
+                // רשימת כל השדות שצריכים event listeners
+                const expenseFields = [
+                    'housing', 'food', 'education', 'health', 'transport', 
+                    'utilities', 'clothing', 'charity', 'events', 'unexpected', 
+                    'financial', 'entertainment', 'personal', 'household', 
+                    'professional', 'gifts'
+                ];
+
+                expenseFields.forEach(fieldId => {
+                    const element = document.getElementById(fieldId);
+                    if (element) {
+                        // הסרת listeners קודמים למניעת כפילויות
+                        element.removeEventListener('input', updateTotalExpenses);
+                        element.removeEventListener('input', autoSave);
+                        
+                        // הוספת listeners חדשים
+                        element.addEventListener('input', updateTotalExpenses);
+                        element.addEventListener('input', autoSave);
+                    }
+                });
+
+                // event listeners להכנסות
+                const incomeFields = ['fatherSalary', 'motherSalary', 'kollel', 'otherIncome', 'familySupport'];
+                incomeFields.forEach(fieldId => {
+                    const element = document.getElementById(fieldId);
+                    if (element) {
+                        element.removeEventListener('input', updateTotalIncome);
+                        element.removeEventListener('input', autoSave);
+                        element.addEventListener('input', updateTotalIncome);
+                        element.addEventListener('input', autoSave);
+                    }
+                });
+
+            } catch (error) {
+                console.error('Error adding event listeners:', error);
+            }
+        }
+
+        // עדכון סטטוס סנכרון
+        function updateSyncStatus() {
+            const statusDiv = document.getElementById('syncStatus');
+            const exportBtn = document.getElementById('exportBtn');
+            
+            if (currentExcelData && familyData.lastUpdated) {
+                statusDiv.innerHTML = `
+                    <p>✅ קובץ Excel מחובר</p>
+                    <small>עדכון אחרון: ${new Date(familyData.lastUpdated).toLocaleString('he-IL')}</small>
+                `;
+                exportBtn.disabled = false;
+            } else if (currentExcelData) {
+                statusDiv.innerHTML = `<p>📊 קובץ Excel נטען - מוכן לסנכרון</p>`;
+                exportBtn.disabled = false;
+            } else {
+                statusDiv.innerHTML = `<p>📭 לא נטען קובץ Excel</p>`;
+                exportBtn.disabled = true;
+            }
+        }
+
+        // טעינת קובץ Excel
+        function loadExcelFile(file) {
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    // קריאת הגליון הראשון
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+                    
+                    currentExcelData = {
+                        workbook: workbook,
+                        filename: file.name,
+                        data: jsonData
+                    };
+                    
+                    // הצגת תצוגה מקדימה
+                    displayExcelPreview(jsonData);
+                    updateSyncStatus();
+                    
+                    showAlert(`קובץ ${file.name} נטען בהצלחה!`, 'success');
+                } catch (error) {
+                    console.error('Error reading Excel file:', error);
+                    showAlert('שגיאה בקריאת קובץ Excel', 'error');
+                }
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // הצגת תצוגה מקדימה של נתוני Excel
+        function displayExcelPreview(data) {
+            const previewSection = document.getElementById('excelDataPreview');
+            const previewContent = document.getElementById('dataPreviewContent');
+            
+            let html = '<h4>📊 נתונים מהקובץ:</h4><table style="width: 100%; border-collapse: collapse;">';
+            
+            // הצגת עד 10 שורות ראשונות
+            data.slice(0, 10).forEach((row, index) => {
+                html += '<tr>';
+                row.forEach(cell => {
+                    const tag = index === 0 ? 'th' : 'td';
+                    html += `<${tag} style="border: 1px solid #ddd; padding: 8px; text-align: right;">${cell || ''}</${tag}>`;
+                });
+                html += '</tr>';
+            });
+            
+            html += '</table>';
+            if (data.length > 10) {
+                html += `<p style="margin-top: 10px; color: #666;">ועוד ${data.length - 10} שורות...</p>`;
+            }
+            
+            previewContent.innerHTML = html;
+            previewSection.style.display = 'block';
+        }
+
+        // ייבוא נתונים מתצוגה מקדימה
+        function importFromPreview() {
+            if (!currentExcelData) return;
+            
+            try {
+                const data = currentExcelData.data;
+                
+                // חיפוש שורות רלוונטיות לפי כותרות
+                const headers = data[0] || [];
+                
+                // מיפוי של כותרות לשדות
+                const fieldMapping = {
+                    'שם המשפחה': 'familyName',
+                    'עיר': 'city',
+                    'ילדים': 'totalChildren',
+                    'הכנסות': 'totalIncome',
+                    'הוצאות': 'totalExpenses',
+                    'חובות': 'totalDebts',
+                    'משכורת אב': 'fatherSalary',
+                    'משכורת אם': 'motherSalary',
+                    'מלגת אברך': 'kollel',
+                    'דיור': 'housing',
+                    'מזון': 'food',
+                    'חינוך': 'education',
+                    'בריאות': 'health',
+                    'תחבורה': 'transport',
+                    'חשמל': 'utilities',
+                    'ביגוד': 'clothing',
+                    'צדקה': 'charity'
+                };
+
+                // ייבוא הנתונים
+                let importedCount = 0;
+                data.slice(1).forEach(row => {
+                    headers.forEach((header, index) => {
+                        const fieldId = fieldMapping[header];
+                        if (fieldId && row[index] !== undefined) {
+                            const element = document.getElementById(fieldId);
+                            if (element) {
+                                element.value = row[index];
+                                importedCount++;
+                            }
+                        }
+                    });
+                });
+
+                // עדכון חישובים
+                calculateChildAllowance();
+                updateTotalIncome();
+                updateTotalExpenses();
+                calculateBasicAnalysis();
+                autoSave();
+
+                showAlert(`יובאו ${importedCount} שדות מהקובץ`, 'success');
+            } catch (error) {
+                console.error('Error importing from preview:', error);
+                showAlert('שגיאה בייבוא נתונים', 'error');
+            }
+        }
+
+        // ייצוא לExcel (עדכון הקובץ הקיים)
+        function exportToExcel() {
+            try {
+                if (!currentExcelData) {
+                    // יצירת קובץ חדש אם אין קובץ קיים
+                    downloadExcelTemplate();
+                    return;
+                }
+
+                // יצירת נתונים חדשים
+                const exportData = [
+                    ['נתון', 'ערך', 'הערות'],
+                    ['שם המשפחה', familyData.familyName || '', ''],
+                    ['עיר מגורים', familyData.city || '', ''],
+                    ['מספר ילדים', familyData.totalChildren || '0', ''],
+                    ['הכנסות חודשיות', familyData.totalIncome || '0', 'נטו'],
+                    ['הוצאות חודשיות', familyData.totalExpenses || '0', ''],
+                    ['חובות כוללים', familyData.totalDebts || '0', ''],
+                    ['', '', ''],
+                    ['פירוט הכנסות:', '', ''],
+                    ['משכורת האב', familyData.fatherSalary || '0', ''],
+                    ['משכורת האם', familyData.motherSalary || '0', ''],
+                    ['קצבאות ילדים', document.getElementById('childAllowance').value || '0', 'אוטומטי'],
+                    ['מלגת אברך', familyData.kollel || '0', ''],
+                    ['הכנסות נוספות', familyData.otherIncome || '0', ''],
+                    ['תמיכה ממשפחה', familyData.familySupport || '0', ''],
+                    ['', '', ''],
+                    ['פירוט הוצאות:', '', ''],
+                    ['דיור', familyData.housing || '0', ''],
+                    ['מזון', familyData.food || '0', ''],
+                    ['חינוך', familyData.education || '0', ''],
+                    ['בריאות', familyData.health || '0', ''],
+                    ['תחבורה', familyData.transport || '0', ''],
+                    ['חשמל ומים', familyData.utilities || '0', ''],
+                    ['ביגוד', familyData.clothing || '0', ''],
+                    ['צדקה', familyData.charity || '0', ''],
+                    ['', '', ''],
+                    ['ניתוח:', '', ''],
+                    ['יתרה חודשית', safeNumber(familyData.totalIncome) - safeNumber(familyData.totalExpenses), ''],
+                    ['יחס חובות להכנסה', familyData.totalIncome > 0 ? ((familyData.totalDebts / familyData.totalIncome) * 100).toFixed(1) + '%' : '0%', ''],
+                    ['עדכון אחרון', new Date().toLocaleString('he-IL'), '']
+                ];
+
+                // יצירת workbook חדש
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(exportData);
+                
+                // עיצוב הגליון
+                ws['!cols'] = [
+                    { wch: 20 }, // עמודה A - רוחב 20
+                    { wch: 15 }, // עמודה B - רוחב 15
+                    { wch: 25 }  // עמודה C - רוחב 25
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, 'תקציב משפחתי');
+
+                // הורדת הקובץ
+                const filename = currentExcelData.filename || `תקציב_${familyData.familyName || 'משפחה'}_${new Date().toISOString().split('T')[0]}.xlsx`;
+                XLSX.writeFile(wb, filename);
+
+                showAlert('קובץ Excel עודכן והורד בהצלחה!', 'success');
+                updateSyncStatus();
+            } catch (error) {
+                console.error('Error exporting to Excel:', error);
+                showAlert('שגיאה בעדכון קובץ Excel', 'error');
+            }
+        }
+
+        // הורדת תבנית Excel מלאה
+        function downloadExcelTemplate() {
+            try {
+                const wb = XLSX.utils.book_new();
+                
+                // גליון נתוני משפחה
+                const familyData = [
+                    ['מערכת ניהול תקציב משפחתי חרדית'],
+                    [''],
+                    ['הוראות מילוי:'],
+                    ['1. מלא את הנתונים בעמודה B'],
+                    ['2. שמור את הקובץ'],
+                    ['3. טען את הקובץ במערכת לניתוח'],
+                    [''],
+                    ['נתון', 'ערך', 'הערות'],
+                    ['שם המשפחה', '', 'למשל: משפחת כהן'],
+                    ['עיר מגורים', '', 'ירושלים, בני ברק וכו\''],
+                    ['מספר ילדים', '', 'מספר'],
+                    [''],
+                    ['הכנסות חודשיות (נטו):'],
+                    ['משכורת האב', '', 'לאחר מיסים'],
+                    ['משכורת האם', '', 'לאחר מיסים'],
+                    ['קצבאות ילדים', '', 'יחושב אוטומטי'],
+                    ['מלגת אברך', '', 'עד 1,040 ש"ח'],
+                    ['הכנסות נוספות', '', 'עבודות נוספות'],
+                    ['תמיכה ממשפחה', '', 'תמיכה קבועה'],
+                    ['סה"כ הכנסות', '=SUM(B14:B18)', 'חישוב אוטומטי'],
+                    [''],
+                    ['הוצאות חודשיות:'],
+                    ['דיור (שכירות/משכנתא)', '', 'תשלום חודשי'],
+                    ['מזון וקניות', '', 'כל הקניות'],
+                    ['חינוך ולימודים', '', 'שכר לימוד, ספרים'],
+                    ['בריאות ורפואה', '', 'ביטוח, תרופות'],
+                    ['תחבורה', '', 'דלק, תחבורה ציבורית'],
+                    ['חשמל, מים, גז', '', 'שירותים'],
+                    ['ביגוד והנעלה', '', 'קניות ביגוד'],
+                    ['צדקה ותרומות', '', 'מעשר וצדקה'],
+                    ['הוצאות נוספות', '', 'שונות'],
+                    ['סה"כ הוצאות', '=SUM(B23:B30)', 'חישוב אוטומטי'],
+                    [''],
+                    ['חובות:'],
+                    ['משכנתא (יתרת חוב)', '', 'יתרה כוללת'],
+                    ['הלוואות', '', 'סה"כ הלוואות'],
+                    ['כרטיסי אשראי', '', 'חובות כרטיסי אשראי'],
+                    ['חובות אחרים', '', 'משפחה, גמ"חים'],
+                    ['סה"כ חובות', '=SUM(B34:B37)', 'חישוב אוטומטי'],
+                    [''],
+                    ['ניתוח:'],
+                    ['יתרה חודשית', '=B20-B31', 'הכנסות פחות הוצאות'],
+                    ['יחס חובות להכנסה', '=IF(B20>0,B38/B20*100,0)', 'אחוזים']
+                ];
+                
+                const ws1 = XLSX.utils.aoa_to_sheet(familyData);
+                
+                // עיצוב הגליון
+                ws1['!cols'] = [
+                    { wch: 25 },
+                    { wch: 15 },
+                    { wch: 30 }
+                ];
+                
+                XLSX.utils.book_append_sheet(wb, ws1, 'נתונים');
+
+                // גליון מעקב חודשי
+                const monthlyTracking = [
+                    ['מעקב הוצאות חודשי'],
+                    [''],
+                    ['תאריך', 'תיאור', 'סכום', 'קטגוריה', 'אמצעי תשלום', 'הערות'],
+                    ['01/01/2025', 'דוגמה: קניות שבועיות', '450', 'מזון', 'מזומן', '']
+                ];
+                
+                // הוספת 50 שורות ריקות למעקב
+                for (let i = 0; i < 50; i++) {
+                    monthlyTracking.push(['', '', '', '', '', '']);
+                }
+                
+                const ws2 = XLSX.utils.aoa_to_sheet(monthlyTracking);
+                ws2['!cols'] = [
+                    { wch: 12 },
+                    { wch: 25 },
+                    { wch: 10 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 20 }
+                ];
+                
+                XLSX.utils.book_append_sheet(wb, ws2, 'מעקב חודשי');
+
+                // גליון יעדים ותכנון
+                const goalsPlanning = [
+                    ['יעדים ותכנון כלכלי'],
+                    [''],
+                    ['יעד', 'ערך נוכחי', 'יעד', 'תאריך יעד', 'הערות'],
+                    ['חיסכון חודשי', '', '', '', 'כמה לחסוך כל חודש'],
+                    ['קרן חירום', '', '', '', '6 חודשי הוצאות מומלץ'],
+                    ['חיסכון לחתונה', '', '', '', 'לכל ילד'],
+                    ['חיסכון לדירה', '', '', '', 'הון עצמי'],
+                    ['חיסכון לחופשה', '', '', '', 'חופשה שנתית'],
+                    [''],
+                    ['אירועים מתוכננים:'],
+                    ['אירוע', 'תאריך', 'עלות משוערת', 'חיסכון נדרש', 'הערות'],
+                    ['בר מצווה', '', '', '', ''],
+                    ['חתונה', '', '', '', ''],
+                    ['ברית מילה', '', '', '', '']
+                ];
+                
+                const ws3 = XLSX.utils.aoa_to_sheet(goalsPlanning);
+                ws3['!cols'] = [
+                    { wch: 20 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 25 }
+                ];
+                
+                XLSX.utils.book_append_sheet(wb, ws3, 'יעדים');
+
+                XLSX.writeFile(wb, 'תבנית_תקציב_משפחתי_חרדי.xlsx');
+                showAlert('תבנית Excel הורדה בהצלחה! מלא את הנתונים וטען חזרה למערכת', 'success');
+            } catch (error) {
+                console.error('Error creating Excel template:', error);
+                showAlert('שגיאה ביצירת תבנית Excel', 'error');
+            }
+        }
+
+        // הורדת תבנית בסיסית
+        function downloadBasicTemplate() {
+            try {
+                const wb = XLSX.utils.book_new();
+                const basicData = [
+                    ['תבנית בסיסית - תקציב משפחתי'],
+                    [''],
+                    ['נתון', 'ערך'],
+                    ['שם המשפחה', ''],
+                    ['עיר', ''],
+                    ['מספר ילדים', ''],
+                    ['הכנסות חודשיות', ''],
+                    ['הוצאות חודשיות', ''],
+                    ['חובות כוללים', ''],
+                    [''],
+                    ['יתרה חודשית', '=B7-B8'],
+                    ['מעשר מומלץ', '=B7*0.1']
+                ];
+                
+                const ws = XLSX.utils.aoa_to_sheet(basicData);
+                ws['!cols'] = [{ wch: 20 }, { wch: 15 }];
+                
+                XLSX.utils.book_append_sheet(wb, ws, 'תקציב בסיסי');
+                
+                XLSX.writeFile(wb, 'תבנית_בסיסית.xlsx');
+                showAlert('תבנית בסיסית הורדה בהצלחה!', 'success');
+            } catch (error) {
+                console.error('Error creating basic template:', error);
+                showAlert('שגיאה ביצירת תבנית בסיסית', 'error');
+            }
+        }
+
+        // חישוב קצבאות ילדים
+        function calculateChildAllowance() {
+            try {
+                const children = parseInt(document.getElementById('totalChildren').value) || 0;
+                let allowance = 0;
+                
+                if (children >= 1) allowance += 140;
+                if (children >= 2) allowance += 193;
+                
+                for (let i = 3; i <= children; i++) {
+                    if (i <= 4) {
+                        allowance += 386;
+                    } else {
+                        allowance += 193;
+                    }
+                }
+                
+                document.getElementById('childAllowance').value = allowance;
+                updateTotalIncome();
+                
+                return allowance;
+            } catch (error) {
+                console.error('Error calculating child allowance:', error);
+                return 0;
+            }
+        }
+
+        // עדכון סה"כ הכנסות
+        function updateTotalIncome() {
+            try {
+                const fatherSalary = safeNumber(document.getElementById('fatherSalary').value);
+                const motherSalary = safeNumber(document.getElementById('motherSalary').value);
+                const childAllowance = safeNumber(document.getElementById('childAllowance').value);
+                const kollel = safeNumber(document.getElementById('kollel').value);
+                const otherIncome = safeNumber(document.getElementById('otherIncome').value);
+                const familySupport = safeNumber(document.getElementById('familySupport').value);
+                
+                const total = fatherSalary + motherSalary + childAllowance + kollel + otherIncome + familySupport;
+                
+                document.getElementById('totalIncome').value = total;
+                calculateBasicAnalysis();
+            } catch (error) {
+                console.error('Error updating total income:', error);
+            }
+        }
+
+        // עדכון פונקציית updateTotalExpenses המתוקנת - בדיקת קיום אלמנטים
+        function updateTotalExpenses() {
+            try {
+                // בדיקת קיום האלמנטים לפני קריאת הערך
+                const housing = safeNumber(document.getElementById('housing')?.value || 0);
+                const food = safeNumber(document.getElementById('food')?.value || 0);
+                const education = safeNumber(document.getElementById('education')?.value || 0);
+                const health = safeNumber(document.getElementById('health')?.value || 0);
+                const transport = safeNumber(document.getElementById('transport')?.value || 0);
+                const utilities = safeNumber(document.getElementById('utilities')?.value || 0);
+                const clothing = safeNumber(document.getElementById('clothing')?.value || 0);
+                const charity = safeNumber(document.getElementById('charity')?.value || 0);
+                const events = safeNumber(document.getElementById('events')?.value || 0);
+                const unexpected = safeNumber(document.getElementById('unexpected')?.value || 0);
+                const financial = safeNumber(document.getElementById('financial')?.value || 0);
+                const entertainment = safeNumber(document.getElementById('entertainment')?.value || 0);
+                const personal = safeNumber(document.getElementById('personal')?.value || 0);
+                const household = safeNumber(document.getElementById('household')?.value || 0);
+                const professional = safeNumber(document.getElementById('professional')?.value || 0);
+                const gifts = safeNumber(document.getElementById('gifts')?.value || 0);
+                
+                const total = housing + food + education + health + transport + utilities + 
+                            clothing + charity + events + unexpected + financial + entertainment + 
+                            personal + household + professional + gifts;
+                
+                const totalExpensesElement = document.getElementById('totalExpenses');
+                if (totalExpensesElement) {
+                    totalExpensesElement.value = total;
+                }
+                
+                calculateBasicAnalysis();
+            } catch (error) {
+                console.error('Error updating total expenses:', error);
+            }
+        }
+
+        // חישוב ניתוח בסיסי
+        function calculateBasicAnalysis() {
+            try {
+                const income = safeNumber(document.getElementById('totalIncome').value);
+                const expenses = safeNumber(document.getElementById('totalExpenses').value);
+                const debts = safeNumber(document.getElementById('totalDebts').value);
+                
+                const balance = income - expenses;
+                const debtRatio = income > 0 ? (debts / income * 100) : 0;
+                
+                // עדכון תצוגה
+                updateBalanceDisplay(balance);
+                updateStatusDisplay(balance, debtRatio);
+                updateRecommendation(balance, debtRatio, income);
+                
+            } catch (error) {
+                console.error('Error in basic analysis:', error);
+            }
+        }
+
+        // עדכון תצוגת יתרה
+        function updateBalanceDisplay(balance) {
+            const balanceElement = document.getElementById('monthlyBalance');
+            if (balanceElement) {
+                balanceElement.textContent = formatCurrency(balance);
+                balanceElement.style.color = balance >= 0 ? '#27ae60' : '#e74c3c';
+            }
+        }
+
+        // עדכון סטטוס פיננסי
+        function updateStatusDisplay(balance, debtRatio) {
+            const statusElement = document.getElementById('financialStatus');
+            if (!statusElement) return;
+            
+            let status = '';
+            let color = '';
+            
+            if (balance >= 1000 && debtRatio < 50) {
+                status = '✅ מצוין';
+                color = '#27ae60';
+            } else if (balance >= 0 && debtRatio < 100) {
+                status = '✅ יציב';
+                color = '#27ae60';
+            } else if (balance >= -500 || debtRatio < 200) {
+                status = '⚠️ זהיר';
+                color = '#f39c12';
+            } else {
+                status = '🚨 קריטי';
+                color = '#e74c3c';
+            }
+            
+            statusElement.textContent = status;
+            statusElement.style.color = color;
+        }
+
+        // עדכון המלצות
+        function updateRecommendation(balance, debtRatio, income) {
+            const recElement = document.getElementById('recommendation');
+            const recCharityElement = document.getElementById('recommendedCharity');
+            const healthMeter = document.getElementById('healthMeter');
+            
+            if (!recElement) return;
+            
+            let recommendation = '';
+            let charity = income * 0.1;
+            let healthScore = 0;
+            
+            if (balance >= 2000 && debtRatio < 30) {
+                healthScore = 90;
+                recommendation = 'מצב מצוין! שקול השקעות או הגדלת הצדקה.';
+            } else if (balance >= 1000 && debtRatio < 50) {
+                healthScore = 75;
+                recommendation = 'מצב טוב מאוד! המשך כך ושקול לבנות קרן השקעות.';
+            } else if (balance >= 0 && debtRatio < 100) {
+                healthScore = 50;
+                recommendation = 'מצב יציב. כדאי לחסוך לחירום ולהגדיל מעשר צדקה.';
+            } else if (balance >= -500 && debtRatio < 150) {
+                healthScore = 25;
+                recommendation = 'זהירות! חפש דרכי חיסכון או הגדלת הכנסה.';
+            } else {
+                healthScore = 10;
+                recommendation = 'מצב דורש התמודדות מיידית! פנה לייעוץ כלכלי דחוף.';
+            }
+            
+            recElement.textContent = recommendation;
+            if (recCharityElement) recCharityElement.textContent = formatCurrency(charity);
+            if (healthMeter) healthMeter.style.width = healthScore + '%';
+        }
+
+        // עדכון מידע עיר
+        function updateCityData() {
+            const city = document.getElementById('city').value;
+            const cityInfo = document.getElementById('cityInfo');
+            
+            if (!cityInfo) return;
+            
+            const cityData = {
+                'jerusalem': 'דמי שכירות ממוצעים: ₪4,200-6,500 | אוכלוסייה חרדית: 35%',
+                'bnei-brak': 'דמי שכירות ממוצעים: ₪5,800-8,200 | אוכלוסייה חרדית: 85%',
+                'beit-shemesh': 'דמי שכירות ממוצעים: ₪3,800-5,500 | אוכלוסייה חרדית: 45%',
+                'modiin-illit': 'דמי שכירות ממוצעים: ₪3,200-4,800 | אוכלוסייה חרדית: 95%',
+                'beitar-illit': 'דמי שכירות ממוצעים: ₪2,900-4,200 | אוכלוסייה חרדית: 98%',
+                'elad': 'דמי שכירות ממוצעים: ₪3,500-5,000 | אוכלוסייה חרדית: 90%'
+            };
+            
+            if (cityData[city]) {
+                cityInfo.textContent = cityData[city];
+                cityInfo.style.color = '#2980b9';
+            } else {
+                cityInfo.textContent = '';
+            }
+        }
+
+        // החלפת טאבים
+        function switchTab(event, tabName) {
+            try {
+                document.querySelectorAll('.tab').forEach(tab => {
+                    tab.classList.remove('active');
+                });
+                
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.classList.remove('active');
+                });
+                
+                if (event && event.target) {
+                    event.target.classList.add('active');
+                }
+                
+                const targetContent = document.getElementById(tabName);
+                if (targetContent) {
+                    targetContent.classList.add('active');
+                    
+                    if (tabName === 'charts') {
+                        setTimeout(generateCharts, 100);
+                    }
+                }
+            } catch (error) {
+                console.error('Tab switch error:', error);
+            }
+        }
+
+        // יצירת ניתוח מפורט
+        function generateDetailedAnalysis() {
+            const income = safeNumber(document.getElementById('totalIncome').value);
+            const expenses = safeNumber(document.getElementById('totalExpenses').value);
+            const debts = safeNumber(document.getElementById('totalDebts').value);
+            const children = parseInt(document.getElementById('totalChildren').value) || 0;
+            
+            if (income === 0) {
+                document.getElementById('analysisResults').innerHTML = '<p style="color: red;">אנא הזן את ההכנסות כדי לקבל ניתוח</p>';
+                return;
+            }
+            
+            const balance = income - expenses;
+            const debtRatio = (debts / income * 100).toFixed(1);
+            const expenseRatio = (expenses / income * 100).toFixed(1);
+            
+            let analysis = `
+                <div style="background: #f8f9fa; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h3>📈 ניתוח מפורט למשפחת ${document.getElementById('familyName').value || 'המשפחה'}</h3>
+                    
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin: 20px 0;">
+                        <div style="background: white; padding: 15px; border-radius: 8px; text-align: center;">
+                            <h4>יתרה חודשית</h4>
+                            <p style="font-size: 2em; color: ${balance >= 0 ? '#27ae60' : '#e74c3c'};">${formatCurrency(balance)}</p>
+                        </div>
+                        
+                        <div style="background: white; padding: 15px; border-radius: 8px; text-align: center;">
+                            <h4>יחס הוצאות להכנסה</h4>
+                            <p style="font-size: 2em; color: ${expenseRatio > 100 ? '#e74c3c' : expenseRatio > 90 ? '#f39c12' : '#27ae60'};">${expenseRatio}%</p>
+                        </div>
+                        
+                        <div style="background: white; padding: 15px; border-radius: 8px; text-align: center;">
+                            <h4>יחס חובות להכנסה</h4>
+                            <p style="font-size: 2em; color: ${debtRatio > 200 ? '#e74c3c' : debtRatio > 100 ? '#f39c12' : '#27ae60'};">${debtRatio}%</p>
+                        </div>
+                        
+                        <div style="background: white; padding: 15px; border-radius: 8px; text-align: center;">
+                            <h4>הכנסה לנפש</h4>
+                            <p style="font-size: 1.5em;">${formatCurrency(income / (children + 2))}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #e8f5e8; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h3>💡 המלצות מותאמות</h3>
+                    <ul style="margin-right: 20px; line-height: 1.8;">
+            `;
+            
+            // המלצות דינמיות
+            if (balance < 0) {
+                analysis += `<li style="color: #e74c3c;"><strong>🚨 גירעון חודשי:</strong> נדרשת פעולה מיידית להפחתת הוצאות או הגדלת הכנסות</li>`;
+            }
+            
+            if (debtRatio > 200) {
+                analysis += `<li style="color: #e74c3c;"><strong>💳 חובות גבוהים:</strong> פנה מיידית לייעוץ כלכלי - מסילה 02-5372777</li>`;
+            }
+            
+            if (income < 15000 && children >= 4) {
+                analysis += `<li><strong>👨‍👩‍👧‍👦 משפחה גדולה:</strong> בדוק זכאות לתמיכות נוספות מהרווחה וביטוח לאומי</li>`;
+            }
+            
+            analysis += `
+                        <li><strong>🛒 חיסכון במזון:</strong> קבוצות רכישה יכולות לחסוך 15-25% מעלות המזון</li>
+                        <li><strong>🏠 דיור:</strong> אם הדיור מעל 35% מההכנסה, שקול חלופות זולות יותר</li>
+                        <li><strong>📚 חינוך:</strong> חפש הנחות אחים, תמיכות קהילתיות וגמ"חי ספרים</li>
+                        <li><strong>⚡ חשמל:</strong> חיסכון של 20% אפשרי עם שינוי הרגלי צריכה</li>
+                    </ul>
+                </div>
+            `;
+            
+            document.getElementById('analysisResults').innerHTML = analysis;
+        }
+
+        // יצירת גרפים
+        function generateCharts() {
+            try {
+                createExpenseChart();
+                createBudgetComparison();
+                showAlert('גרפים עודכנו בהצלחה', 'success');
+            } catch (error) {
+                console.error('Error generating charts:', error);
+                showAlert('שגיאה ביצירת גרפים', 'error');
+            }
+        }
+
+        // גרף חלוקת הוצאות
+        function createExpenseChart() {
+            const canvas = document.getElementById('expenseChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            const housing = safeNumber(document.getElementById('housing').value);
+            const food = safeNumber(document.getElementById('food').value);
+            const education = safeNumber(document.getElementById('education').value);
+            const health = safeNumber(document.getElementById('health').value);
+            const transport = safeNumber(document.getElementById('transport').value);
+            const utilities = safeNumber(document.getElementById('utilities').value);
+            const clothing = safeNumber(document.getElementById('clothing').value);
+            const charity = safeNumber(document.getElementById('charity').value);
+            
+            const total = housing + food + education + health + transport + utilities + clothing + charity;
+            
+            if (total === 0) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#666';
+                ctx.font = '14px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('הזן נתונים לצפייה בגרף', canvas.width/2, canvas.height/2);
+                return;
+            }
+            
+            // נקה את הקנבס
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(centerX, centerY) - 20;
+            
+            const categories = [
+                {name: 'דיור', value: housing, color: '#3498db'},
+                {name: 'מזון', value: food, color: '#e74c3c'},
+                {name: 'חינוך', value: education, color: '#f39c12'},
+                {name: 'בריאות', value: health, color: '#27ae60'},
+                {name: 'תחבורה', value: transport, color: '#9b59b6'},
+                {name: 'שירותים', value: utilities, color: '#1abc9c'},
+                {name: 'ביגוד', value: clothing, color: '#34495e'},
+                {name: 'צדקה', value: charity, color: '#e67e22'}
+            ];
+            
+            let currentAngle = 0;
+            
+            categories.forEach(category => {
+                if (category.value > 0) {
+                    const sliceAngle = (category.value / total) * 2 * Math.PI;
+                    
+                    // צייר חלק של העוגה
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
+                    ctx.closePath();
+                    ctx.fillStyle = category.color;
+                    ctx.fill();
+                    
+                    // צייר טקסט
+                    const textAngle = currentAngle + sliceAngle / 2;
+                    const textX = centerX + Math.cos(textAngle) * (radius * 0.7);
+                    const textY = centerY + Math.sin(textAngle) * (radius * 0.7);
+                    
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 10px Arial';
+                    ctx.textAlign = 'center';
+                    const percentage = ((category.value / total) * 100).toFixed(1);
+                    ctx.fillText(`${percentage}%`, textX, textY);
+                    
+                    currentAngle += sliceAngle;
+                }
+            });
+        }
+
+        // יצירת השוואה תקציבית
+        function createBudgetComparison() {
+            const container = document.getElementById('budgetComparison');
+            if (!container) return;
+            
+            const income = safeNumber(document.getElementById('totalIncome').value);
+            const expenses = safeNumber(document.getElementById('totalExpenses').value);
+            
+            if (income === 0 && expenses === 0) {
+                container.innerHTML = '<p>הזן נתונים לצפייה בגרף</p>';
+                return;
+            }
+            
+            const maxValue = Math.max(income, expenses);
+            const incomeWidth = (income / maxValue) * 100;
+            const expenseWidth = (expenses / maxValue) * 100;
+            
+            container.innerHTML = `
+                <div style="width: 100%; height: 100%; padding: 20px;">
+                    <div style="margin-bottom: 20px;">
+                        <p style="margin: 5px 0;"><strong>הכנסות:</strong> ${formatCurrency(income)}</p>
+                        <div style="background: #ecf0f1; height: 20px; border-radius: 10px; overflow: hidden;">
+                            <div style="background: #27ae60; height: 100%; width: ${incomeWidth}%; transition: width 0.5s;"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin: 5px 0;"><strong>הוצאות:</strong> ${formatCurrency(expenses)}</p>
+                        <div style="background: #ecf0f1; height: 20px; border-radius: 10px; overflow: hidden;">
+                            <div style="background: #e74c3c; height: 100%; width: ${expenseWidth}%; transition: width 0.5s;"></div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 15px; text-align: center;">
+                        <strong style="color: ${income >= expenses ? '#27ae60' : '#e74c3c'};">
+                            יתרה: ${formatCurrency(income - expenses)}
+                        </strong>
+                    </div>
+                </div>
+            `;
+        }
+
+        // הדפסת דוח
+        function printReport() {
+            try {
+                const familyName = document.getElementById('familyName').value || 'המשפחה';
+                const income = safeNumber(document.getElementById('totalIncome').value);
+                const expenses = safeNumber(document.getElementById('totalExpenses').value);
+                const balance = income - expenses;
+                
+                const printWindow = window.open('', '_blank');
+                printWindow.document.write(`
+                    <html dir="rtl">
+                    <head>
+                        <title>דוח תקציב משפחתי</title>
+                        <style>
+                            body { font-family: Arial; padding: 20px; }
+                            table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+                            th, td { border: 1px solid #ddd; padding: 10px; text-align: right; }
+                            th { background: #f5f5f5; }
+                            .header { text-align: center; margin-bottom: 30px; }
+                            .positive { color: green; }
+                            .negative { color: red; }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="header">
+                            <h1>דוח תקציב משפחתי</h1>
+                            <h2>${familyName}</h2>
+                            <p>תאריך: ${new Date().toLocaleDateString('he-IL')}</p>
+                        </div>
+                        
+                        <table>
+                            <tr><th>פריט</th><th>סכום (ש"ח)</th></tr>
+                            <tr><td>הכנסות חודשיות</td><td>${income.toLocaleString()}</td></tr>
+                            <tr><td>הוצאות חודשיות</td><td>${expenses.toLocaleString()}</td></tr>
+                            <tr><td>יתרה חודשית</td><td class="${balance >= 0 ? 'positive' : 'negative'}">${balance.toLocaleString()}</td></tr>
+                            <tr><td>חובות כוללים</td><td>${safeNumber(document.getElementById('totalDebts').value).toLocaleString()}</td></tr>
+                        </table>
+                        
+                        <div style="margin-top: 30px;">
+                            <h3>המלצות:</h3>
+                            <ul>
+                                <li>${balance >= 0 ? 'מצב תקציבי יציב - המשך כך!' : 'נדרש חיסכון או הגדלת הכנסות'}</li>
+                                <li>תכנן רכישות מראש</li>
+                                <li>השווה מחירים</li>
+                                <li>השתמש בגמ"חים ובעזרה קהילתית</li>
+                            </ul>
+                        </div>
+                        
+                        <div style="margin-top: 40px; font-size: 12px; color: #666;">
+                            דוח הוכן באמצעות מערכת ניהול תקציב חרדית - Excel Sync
+                        </div>
+                    </body>
+                    </html>
+                `);
+                printWindow.document.close();
+                printWindow.print();
+            } catch (error) {
+                console.error('Error printing report:', error);
+                showAlert('שגיאה בהדפסת הדוח', 'error');
+            }
+        }
+
+        // שליחה במייל
+        function emailReport() {
+            try {
+                const familyName = document.getElementById('familyName').value || 'המשפחה';
+                const income = safeNumber(document.getElementById('totalIncome').value);
+                const expenses = safeNumber(document.getElementById('totalExpenses').value);
+                const balance = income - expenses;
+                
+                const subject = `דוח תקציב משפחתי - ${familyName}`;
+                const body = `דוח תקציב משפחתי - ${familyName}
+
+תאריך: ${new Date().toLocaleDateString('he-IL')}
+
+סיכום כספי:
+- הכנסות חודשיות: ₪${income.toLocaleString()}
+- הוצאות חודשיות: ₪${expenses.toLocaleString()}
+- יתרה חודשית: ₪${balance.toLocaleString()}
+- חובות כוללים: ₪${safeNumber(document.getElementById('totalDebts').value).toLocaleString()}
+
+המלצות:
+${balance >= 0 ? '✅ מצב תקציבי יציב - המשך כך!' : '⚠️ נדרש חיסכון או הגדלת הכנסות'}
+
+דוח זה הוכן באמצעות מערכת ניהול תקציב חרדית.`;
+
+                const mailtoLink = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                window.location.href = mailtoLink;
+                
+                showAlert('נפתח חלון שליחת מייל', 'success');
+            } catch (error) {
+                console.error('Error creating email:', error);
+                showAlert('שגיאה ביצירת מייל', 'error');
+            }
+        }
+
+        // Drag & Drop support
+        function setupDragAndDrop() {
+            const dropZone = document.querySelector('.file-drop-zone');
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, highlight, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, unhighlight, false);
+            });
+
+            function highlight() {
+                dropZone.classList.add('dragover');
+            }
+
+            function unhighlight() {
+                dropZone.classList.remove('dragover');
+            }
+
+            dropZone.addEventListener('drop', handleDrop, false);
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                
+                if (files.length > 0) {
+                    loadExcelFile(files[0]);
+                }
+            }
+        }
+
+        // אתחול המערכת
+        document.addEventListener('DOMContentLoaded', function() {
+            try {
+                // טעינת נתונים מקומיים
+                loadFamilyData();
+                
+                // הגדרת Drag & Drop
+                setupDragAndDrop();
+                
+                // עדכון סטטוס סנכרון
+                updateSyncStatus();
+                
+                console.log('מערכת ניהול תקציב חרדית - Excel Sync אותחלה בהצלחה');
+            } catch (error) {
+                console.error('Error initializing system:', error);
+            }
+        });
+
+        // מניעת שגיאות
+        window.addEventListener('error', function(event) {
+            console.error('Global error:', event.error);
+        });
+
+        window.addEventListener('unhandledrejection', function(event) {
+            console.error('Unhandled promise rejection:', event.reason);
+            event.preventDefault();
+        });
+    </script>
+</body>
+</html>

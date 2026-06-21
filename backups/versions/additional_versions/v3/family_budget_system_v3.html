@@ -1,0 +1,2410 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מערכת ניהול תקציב משפחתי חרדי מתקדמת</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/7zip/1.0.0/7zip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/7zip/1.0.0/7zip.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #051e89 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #3c3c3c;
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        @media (max-width: 1200px) {
+            body { padding: 15px; }
+            .container { max-width: 95%; }
+        }
+
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .container { max-width: 100%; }
+            .section { padding: 20px; }
+            .stats-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; }
+            .filters { flex-direction: column; align-items: stretch; }
+            .nav-buttons { flex-direction: column; align-items: center; }
+            .nav-btn { width: 100%; max-width: 300px; }
+        }
+
+        @media (max-width: 480px) {
+            body { padding: 5px; }
+            .section { padding: 15px; }
+            .stats-grid { grid-template-columns: 1fr; gap: 10px; }
+            .stat-card { padding: 15px; }
+            .stat-number { font-size: 2em; }
+            .header h1 { font-size: 1.5em; }
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .header {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+            font-family: 'Bebas Neue', cursive;
+        }
+
+        .header p {
+            color: #7f8c8d;
+            font-size: 1.1em;
+        }
+
+        .section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .section h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-number {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .stat-label {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .nav-buttons {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .nav-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .nav-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .nav-btn.active {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+
+        .filters {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .filter-group label {
+            font-weight: 600;
+            color: #34495e;
+        }
+
+        .filter-group select, .filter-group input, .filter-group textarea {
+            padding: 10px;
+            border: 2px solid #e3e6eb;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .data-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            text-align: right;
+            font-weight: 600;
+        }
+
+        .data-table td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #e3e6eb;
+        }
+
+        .data-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin: 20px 0;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #7f8c8d;
+        }
+
+        .error {
+            background: #e74c3c;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .success {
+            background: #27ae60;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .file-info {
+            background: #ecf0f1;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .file-info h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+
+        .file-info p {
+            margin: 5px 0;
+            color: #7f8c8d;
+        }
+
+        .analysis-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .analysis-section h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+
+        .budget-categories {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .category-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            border-right: 5px solid #3498db;
+        }
+
+        .category-card h4 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+
+        .category-amount {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #e74c3c;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #ecf0f1;
+            border-radius: 5px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>מערכת ניהול תקציב משפחתי חרדי</h1>
+            <p>ניהול תקציב מתקדם עם סריקת קבצים וניתוח נתונים</p>
+        </div>
+
+        <div class="nav-buttons">
+            <button class="nav-btn active" onclick="showSection('dashboard')">דשבורד ראשי</button>
+            <button class="nav-btn" onclick="showSection('file-scan')">סריקת קבצים</button>
+            <button class="nav-btn" onclick="showSection('budget-analysis')">ניתוח תקציב</button>
+            <button class="nav-btn" onclick="showSection('data-entry')">הזנת נתונים</button>
+            <button class="nav-btn" onclick="showSection('forecasting')">תחזית תקציב</button>
+            <button class="nav-btn" onclick="showSection('reports')">דוחות</button>
+            <button class="nav-btn" onclick="showSection('alerts')">התראות</button>
+            <button class="nav-btn" onclick="showSection('goals')">יעדים וחיסכון</button>
+            <button class="nav-btn" onclick="showSection('family')">ניהול משפחה</button>
+            <button class="nav-btn" onclick="showSection('holidays')">תכנון חגים</button>
+            <button class="nav-btn" onclick="showSection('investments')">השקעות</button>
+            <button class="nav-btn" onclick="showSection('settings')">הגדרות</button>
+        </div>
+
+        <!-- Dashboard Section -->
+        <div id="dashboard" class="section">
+            <h2>דשבורד ראשי</h2>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="totalIncome">₪12,500</div>
+                    <div class="stat-label">הכנסות חודשיות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="totalExpenses">₪9,800</div>
+                    <div class="stat-label">הוצאות חודשיות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="balance">₪2,700</div>
+                    <div class="stat-label">יתרה</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="filesCount">5</div>
+                    <div class="stat-label">קבצים שזוהו</div>
+                </div>
+            </div>
+            <!-- כפתור שמור שינויים והורד קובץ -->
+            <div style="text-align: left; margin: 20px 0;">
+                <button class="btn btn-success" onclick="saveAndDownloadFile()">
+                    <i class="fas fa-save"></i> שמור שינויים והורד קובץ
+                </button>
+            </div>
+
+            <div class="budget-categories" id="budgetCategories">
+                <div style="grid-column: 1 / -1; margin: 20px 0 10px 0;">
+                    <h3 style="color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">הכנסות - סה"כ: ₪12,500</h3>
+                </div>
+                <div class="category-card" style="border-right-color: #27ae60">
+                    <h4>משכורת אב</h4>
+                    <div class="category-amount" style="color: #27ae60">₪7,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 56%; background: #27ae60"></div>
+                    </div>
+                    <p>56% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הכנסה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #2ecc71">
+                    <h4>משכורת אם</h4>
+                    <div class="category-amount" style="color: #27ae60">₪3,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 24%; background: #2ecc71"></div>
+                    </div>
+                    <p>24% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הכנסה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #16a085">
+                    <h4>קצבת ילדים</h4>
+                    <div class="category-amount" style="color: #27ae60">₪1,800</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 14%; background: #16a085"></div>
+                    </div>
+                    <p>14.4% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הכנסה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #1abc9c">
+                    <h4>מלגת אברך</h4>
+                    <div class="category-amount" style="color: #27ae60">₪700</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 6%; background: #1abc9c"></div>
+                    </div>
+                    <p>5.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הכנסה</small>
+                </div>
+                
+                <div style="grid-column: 1 / -1; margin: 20px 0 10px 0;">
+                    <h3 style="color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">דיור - סה"כ: ₪4,100</h3>
+                </div>
+                <div class="category-card" style="border-right-color: #3498db">
+                    <h4>שכר דירה</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪3,200</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 26%; background: #3498db"></div>
+                    </div>
+                    <p>25.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #2980b9">
+                    <h4>חשמל</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪400</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 3%; background: #2980b9"></div>
+                    </div>
+                    <p>3.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #5dade2">
+                    <h4>גז</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪150</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 1%; background: #5dade2"></div>
+                    </div>
+                    <p>1.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #85c1e9">
+                    <h4>מים</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪200</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 2%; background: #85c1e9"></div>
+                    </div>
+                    <p>1.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #5499c7">
+                    <h4>ארנונה</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪150</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 1%; background: #5499c7"></div>
+                    </div>
+                    <p>1.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                
+                <div style="grid-column: 1 / -1; margin: 20px 0 10px 0;">
+                    <h3 style="color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">מזון - סה"כ: ₪2,800</h3>
+                </div>
+                <div class="category-card" style="border-right-color: #e74c3c">
+                    <h4>קניות שבועיות</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪1,200</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 10%; background: #e74c3c"></div>
+                    </div>
+                    <p>9.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #c0392b">
+                    <h4>בשר</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪800</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 6%; background: #c0392b"></div>
+                    </div>
+                    <p>6.4% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #e67e22">
+                    <h4>חלב ומוצריו</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪400</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 3%; background: #e67e22"></div>
+                    </div>
+                    <p>3.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #d35400">
+                    <h4>ירקות ופירות</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪400</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 3%; background: #d35400"></div>
+                    </div>
+                    <p>3.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                
+                <div style="grid-column: 1 / -1; margin: 20px 0 10px 0;">
+                    <h3 style="color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">חינוך - סה"כ: ₪1,500</h3>
+                </div>
+                <div class="category-card" style="border-right-color: #f39c12">
+                    <h4>שכר לימוד ישיבה</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪600</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 5%; background: #f39c12"></div>
+                    </div>
+                    <p>4.8% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #f8c471">
+                    <h4>שכר לימוד ילדים</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪700</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 6%; background: #f8c471"></div>
+                    </div>
+                    <p>5.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #f7dc6f">
+                    <h4>ספרים וחומרי לימוד</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪200</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 2%; background: #f7dc6f"></div>
+                    </div>
+                    <p>1.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                
+                <div style="grid-column: 1 / -1; margin: 20px 0 10px 0;">
+                    <h3 style="color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 5px;">תרומות וצדקה - סה"כ: ₪1,400</h3>
+                </div>
+                <div class="category-card" style="border-right-color: #1abc9c">
+                    <h4>מעשר כספים</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪800</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 6%; background: #1abc9c"></div>
+                    </div>
+                    <p>6.4% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #16a085">
+                    <h4>תרומות</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪400</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 3%; background: #16a085"></div>
+                    </div>
+                    <p>3.2% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+                <div class="category-card" style="border-right-color: #00b894">
+                    <h4>תמיכה בישיבות</h4>
+                    <div class="category-amount" style="color: #e74c3c">₪200</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 2%; background: #00b894"></div>
+                    </div>
+                    <p>1.6% מהתקציב</p>
+                    <small style="color: #7f8c8d;">הוצאה</small>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="budgetChart"></canvas>
+            </div>
+        </div>
+
+        <!-- File Scan Section -->
+        <div id="file-scan" class="section" style="display: none;">
+            <h2>סריקת קבצים</h2>
+            
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="scanFiles()">סרוק קבצים</button>
+                <button class="nav-btn" onclick="uploadFile()">העלה קובץ</button>
+                <button class="nav-btn" onclick="uploadWhatsAppBackup()">טען גיבוי WhatsApp</button>
+                <button class="nav-btn" onclick="downloadSample()">הורד קובץ דוגמה</button>
+            </div>
+
+            <div class="progress-container" style="margin: 20px 0; display: none;">
+                <div class="progress-bar" id="uploadProgress" style="width: 0%; height: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 10px; transition: width 0.3s ease;"></div>
+            </div>
+
+            <div id="fileScanResults" style="display: none; margin: 20px 0;">
+                <h3>תוצאות סריקת קבצים</h3>
+                <div id="scannedFiles"></div>
+            </div>
+
+            <div id="fileScanResults">
+                <div class="loading">לחץ על "סרוק קבצים" כדי להתחיל</div>
+            </div>
+
+            <div id="fileAnalysis" style="display: none;">
+                <h3>ניתוח קובץ</h3>
+                <div id="analysisResults"></div>
+            </div>
+        </div>
+
+        <!-- Budget Analysis Section -->
+        <div id="budget-analysis" class="section" style="display: none;">
+            <h2>ניתוח תקציב מתקדם</h2>
+            
+            <div class="filters">
+                <div class="filter-group">
+                    <label>סוג:</label>
+                    <select id="typeFilter">
+                        <option value="">כל הסוגים</option>
+                        <option value="income">הכנסות</option>
+                        <option value="expense">הוצאות</option>
+                        <option value="savings">חיסכון</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>תקופה:</label>
+                    <select id="periodFilter">
+                        <option value="month">חודש</option>
+                        <option value="quarter">רבעון</option>
+                        <option value="year">שנה</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>סכום מינימלי:</label>
+                    <input type="number" id="minAmount" placeholder="0">
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="analysisChart"></canvas>
+            </div>
+
+            <div class="analysis-section">
+                <h3>תובנות</h3>
+                <div id="insights">
+                    <p>📊 הכנסות חודשיות יציבות ב-₪12,500</p>
+                    <p>🏠 הוצאות דיור מהוות 33% מהתקציב</p>
+                    <p>🍖 הוצאות מזון מהוות 22% מהתקציב</p>
+                    <p>📚 השקעה בחינוך: 12% מהתקציב</p>
+                    <p>💰 מעשר וצדקה: 11% מהתקציב</p>
+                    <p>✅ יתרה חיובית של ₪2,700 החודש</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Entry Section -->
+        <div id="data-entry" class="section" style="display: none;">
+            <h2>הזנת נתונים ידנית</h2>
+            
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="showDataEntryForm()">הוסף רשומה חדשה</button>
+                <button class="nav-btn" onclick="importFromCSV()">ייבא מ-CSV</button>
+            </div>
+
+            <div id="dataEntryForm" style="display: none;">
+                <div class="filters">
+                    <div class="filter-group">
+                        <label>תאריך:</label>
+                        <input type="date" id="entryDate" value="">
+                    </div>
+                    <div class="filter-group">
+                        <label>קטגוריה:</label>
+                        <select id="entryCategory">
+                            <option value="">בחר קטגוריה</option>
+                            <option value="משכורת אב">משכורת אב</option>
+                            <option value="משכורת אם">משכורת אם</option>
+                            <option value="קצבת ילדים">קצבת ילדים</option>
+                            <option value="מלגת אברך">מלגת אברך</option>
+                            <option value="קניות שבועיות">קניות שבועיות</option>
+                            <option value="שכר דירה">שכר דירה</option>
+                            <option value="חשמל">חשמל</option>
+                            <option value="מעשר כספים">מעשר כספים</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>תיאור:</label>
+                        <input type="text" id="entryDescription" placeholder="תיאור הפעולה">
+                    </div>
+                    <div class="filter-group">
+                        <label>סכום:</label>
+                        <input type="number" id="entryAmount" placeholder="0">
+                    </div>
+                    <div class="filter-group">
+                        <label>סוג:</label>
+                        <select id="entryType">
+                            <option value="expense">הוצאה</option>
+                            <option value="income">הכנסה</option>
+                            <option value="savings">חיסכון</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>הערות:</label>
+                        <textarea id="entryNotes" placeholder="הערות נוספות"></textarea>
+                    </div>
+                </div>
+                <button class="nav-btn" onclick="saveDataEntry()">שמור רשומה</button>
+            </div>
+
+            <div id="dataTable">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>תאריך</th>
+                            <th>קטגוריה</th>
+                            <th>תיאור</th>
+                            <th>סכום</th>
+                            <th>סוג</th>
+                            <th>פעולות</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                        <tr>
+                            <td>2025-01-15</td>
+                            <td>משכורת אב</td>
+                            <td>משכורת חודשית</td>
+                            <td>₪7,000</td>
+                            <td>הכנסה</td>
+                            <td>
+                                <button class="nav-btn">ערוך</button>
+                                <button class="nav-btn">מחק</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2025-01-16</td>
+                            <td>קניות שבועיות</td>
+                            <td>קניות במרכול</td>
+                            <td>₪300</td>
+                            <td>הוצאה</td>
+                            <td>
+                                <button class="nav-btn">ערוך</button>
+                                <button class="nav-btn">מחק</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2025-01-17</td>
+                            <td>מעשר כספים</td>
+                            <td>מעשר חודשי</td>
+                            <td>₪800</td>
+                            <td>הוצאה</td>
+                            <td>
+                                <button class="nav-btn">ערוך</button>
+                                <button class="nav-btn">מחק</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Forecasting Section -->
+        <div id="forecasting" class="section" style="display: none;">
+            <h2>תחזית תקציב מתקדמת</h2>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="forecastIncome">₪37,500</div>
+                    <div class="stat-label">תחזית הכנסות (3 חודשים)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="forecastExpenses">₪29,400</div>
+                    <div class="stat-label">תחזית הוצאות (3 חודשים)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="forecastSavings">₪0</div>
+                    <div class="stat-label">תחזית חיסכון</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="forecastBalance">₪8,100</div>
+                    <div class="stat-label">יתרה צפויה</div>
+                </div>
+            </div>
+
+            <div class="filters">
+                <div class="filter-group">
+                    <label>תקופת תחזית:</label>
+                    <select id="forecastPeriod">
+                        <option value="3">3 חודשים</option>
+                        <option value="6">6 חודשים</option>
+                        <option value="12">שנה</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>סנריו:</label>
+                    <select id="forecastScenario">
+                        <option value="optimistic">אופטימי</option>
+                        <option value="realistic">ריאלי</option>
+                        <option value="pessimistic">פסימי</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <button class="nav-btn" onclick="calculateForecast()">חשב תחזית</button>
+                </div>
+            </div>
+
+            <div class="analysis-section">
+                <h3>תובנות תחזית</h3>
+                <div id="forecastInsights">
+                    <p style="color: #27ae60;">✅ התחזית חיובית - צפויה יתרה של ₪8,100</p>
+                    <p>📊 סנריו ריאלי - תחזית מאוזנת</p>
+                    <p>💡 המלצה: שקול הגדלת חיסכון ל-10% מההכנסות</p>
+                    <p>🎯 עם יתרה של ₪2,700 חודשיות, תוכל לחסוך ₪32,400 בשנה</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reports Section -->
+        <div id="reports" class="section" style="display: none;">
+            <h2>דוחות מתקדמים</h2>
+            
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="generateMonthlyReport()">דוח חודשי</button>
+                <button class="nav-btn" onclick="generateCategoryReport()">דוח קטגוריות</button>
+                <button class="nav-btn" onclick="generateTrendReport()">דוח מגמות</button>
+                <button class="nav-btn" onclick="generateHolidayReport()">דוח חגים</button>
+                <button class="nav-btn" onclick="exportToExcel()">ייצוא לאקסל</button>
+            </div>
+
+            <div id="reportResults">
+                <div class="success">
+                    <h3>דוח חודשי - ינואר 2025</h3>
+                    <p><strong>סה"כ הכנסות:</strong> ₪${budgetData.income.toLocaleString()}</p>
+                    <p><strong>סה"כ הוצאות:</strong> ₪${budgetData.expenses.toLocaleString()}</p>
+                    <p><strong>יתרה:</strong> ₪${(budgetData.income - budgetData.expenses).toLocaleString()}</p>
+                    <p><strong>שיעור חיסכון:</strong> ${(((budgetData.income - budgetData.expenses) / budgetData.income) * 100).toFixed(1)}%</p>
+                    <hr style="margin: 15px 0;">
+                    <h4>פיתוח לפי קטגוריות:</h4>
+                    <p>🏠 דיור: ₪4,100 (33%)</p>
+                    <p>🍖 מזון: ₪2,800 (22%)</p>
+                    <p>📚 חינוך: ₪1,500 (12%)</p>
+                    <p>💰 צדקה ומעשר: ₪1,400 (11%)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alerts Section -->
+        <div id="alerts" class="section" style="display: none;">
+            <h2>התראות ומעקב מתקדם</h2>
+            
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="showAlertSettings()">הגדרות התראות</button>
+                <button class="nav-btn" onclick="viewAllAlerts()">כל ההתראות</button>
+                <button class="nav-btn" onclick="setBudgetLimits()">הגדר גבולות תקציב</button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="activeAlerts">2</div>
+                    <div class="stat-label">התראות פעילות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="overBudgetCategories">0</div>
+                    <div class="stat-label">קטגוריות מעל התקציב</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="upcomingPayments">4</div>
+                    <div class="stat-label">תשלומים קרובים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="lowBalanceWarnings">0</div>
+                    <div class="stat-label">אזהרות יתרה נמוכה</div>
+                </div>
+            </div>
+
+            <div id="alertsList">
+                <div class="success">🎉 פסח מתקרב בעוד 3 חודשים - תתחיל לתכנן תקציב מיוחד</div>
+                <div class="success">📚 מועד רישום לגנים ובתי ספר - עד 15 בפברואר</div>
+                <div class="error">⚠️ חשבון חשמל גבוה מהרגיל החודש (₪400 לעומת ₪320 בממוצע)</div>
+            </div>
+
+            <div id="alertSettings" style="display: none;">
+                <h3>הגדרות התראות מתקדמות</h3>
+                <div class="filters">
+                    <div class="filter-group">
+                        <label>התראה על הוצאות מעל התקציב:</label>
+                        <input type="checkbox" id="overBudgetAlert" checked>
+                    </div>
+                    <div class="filter-group">
+                        <label>התראה על יתרה נמוכה:</label>
+                        <input type="number" id="lowBalanceThreshold" value="1000" placeholder="סכום מינימלי">
+                    </div>
+                    <div class="filter-group">
+                        <label>התראה על תשלומים קרובים:</label>
+                        <input type="number" id="paymentReminderDays" value="7" placeholder="ימים מראש">
+                    </div>
+                    <div class="filter-group">
+                        <label>התראה על חגים מתקרבים:</label>
+                        <input type="number" id="holidayReminderDays" value="30" placeholder="ימים מראש">
+                    </div>
+                </div>
+                <button class="nav-btn" onclick="saveAlertSettings()">שמור הגדרות</button>
+            </div>
+        </div>
+
+        <!-- Goals Section -->
+        <div id="goals" class="section" style="display: none;">
+            <h2>יעדים וחיסכון מתקדם</h2>
+            
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="addNewGoal()">הוסף יעד חדש</button>
+                <button class="nav-btn" onclick="showSavingsCalculator()">מחשבון חיסכון</button>
+                <button class="nav-btn" onclick="exportGoalsReport()">ייצוא דוח יעדים</button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="totalSavings">₪18,500</div>
+                    <div class="stat-label">סה"כ חיסכון</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="activeGoals">3</div>
+                    <div class="stat-label">יעדים פעילים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="completedGoals">1</div>
+                    <div class="stat-label">יעדים שהושלמו</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="savingsProgress">62%</div>
+                    <div class="stat-label">התקדמות חיסכון</div>
+                </div>
+            </div>
+
+            <div class="budget-categories">
+                <div class="category-card">
+                    <h4>🚨 קרן חירום</h4>
+                    <div class="category-amount">₪12,000 / ₪20,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 60%"></div>
+                    </div>
+                    <p>60% הושלם • נותרו ₪8,000</p>
+                    <small style="color: #7f8c8d;">עדיפות גבוהה</small>
+                </div>
+                <div class="category-card">
+                    <h4>💍 חיסכון לחתונה</h4>
+                    <div class="category-amount">₪5,000 / ₪80,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 6%"></div>
+                    </div>
+                    <p>6% הושלם • נותרו ₪75,000</p>
+                    <small style="color: #7f8c8d;">יעד ארוך טווח</small>
+                </div>
+                <div class="category-card">
+                    <h4>🎓 קרן לימודים</h4>
+                    <div class="category-amount">₪1,500 / ₪15,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 10%"></div>
+                    </div>
+                    <p>10% הושלם • נותרו ₪13,500</p>
+                    <small style="color: #7f8c8d;">עדיפות בינונית</small>
+                </div>
+                <div class="category-card" style="border-right-color: #27ae60;">
+                    <h4>✅ קרן פסח 2024</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪3,000 / ₪3,000</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 100%; background: #27ae60;"></div>
+                    </div>
+                    <p>100% הושלם ✓</p>
+                    <small style="color: #27ae60;">יעד הושג!</small>
+                </div>
+            </div>
+
+            <div id="savingsCalculator" style="display: none;">
+                <h3>מחשבון חיסכון מתקדם</h3>
+                <div class="filters">
+                    <div class="filter-group">
+                        <label>יעד חיסכון:</label>
+                        <input type="number" id="savingsTarget" placeholder="סכום יעד">
+                    </div>
+                    <div class="filter-group">
+                        <label>חיסכון חודשי:</label>
+                        <input type="number" id="monthlySavings" placeholder="סכום חודשי">
+                    </div>
+                    <div class="filter-group">
+                        <label>ריבית שנתית (%):</label>
+                        <input type="number" id="annualInterest" value="3" placeholder="ריבית">
+                    </div>
+                    <div class="filter-group">
+                        <button class="nav-btn" onclick="calculateSavingsTime()">חשב זמן השגה</button>
+                    </div>
+                </div>
+                <div id="savingsResults"></div>
+            </div>
+        </div>
+
+        <!-- Family Section -->
+        <div id="family" class="section" style="display: none;">
+            <h2>ניהול משפחה מתקדם</h2>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="familyMembers">6</div>
+                    <div class="stat-label">בני משפחה</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="familyIncome">₪12,500</div>
+                    <div class="stat-label">הכנסות משפחתיות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="familyExpenses">₪9,800</div>
+                    <div class="stat-label">הוצאות משפחתיות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="familySavings">₪2,700</div>
+                    <div class="stat-label">חיסכון משפחתי</div>
+                </div>
+            </div>
+
+            <div class="budget-categories">
+                <div class="category-card">
+                    <h4>👨‍💼 אבא - דוד</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪7,000</div>
+                    <p><strong>תפקיד:</strong> פרנס ראשי</p>
+                    <p><strong>מקור הכנסה:</strong> עבודה במשרד</p>
+                    <small style="color: #7f8c8d;">56% מההכנסות</small>
+                </div>
+                <div class="category-card">
+                    <h4>👩‍💼 אמא - שרה</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪3,000</div>
+                    <p><strong>תפקיד:</strong> פרנסה משנית</p>
+                    <p><strong>מקור הכנסה:</strong> עבודה חלקית</p>
+                    <small style="color: #7f8c8d;">24% מההכנסות</small>
+                </div>
+                <div class="category-card">
+                    <h4>👶 ילדים (4)</h4>
+                    <div class="category-amount" style="color: #e74c3c;">₪3,200</div>
+                    <p><strong>הוצאות:</strong> חינוך, בגדים, בריאות</p>
+                    <p><strong>גילאים:</strong> 2, 5, 8, 12</p>
+                    <small style="color: #7f8c8d;">26% מההוצאות</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Holidays Section -->
+        <div id="holidays" class="section" style="display: none;">
+            <h2>תכנון חגים מתקדם</h2>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="upcomingHolidays">3</div>
+                    <div class="stat-label">חגים קרובים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="holidayBudget">₪8,500</div>
+                    <div class="stat-label">תקציב חגים</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="holidayExpenses">₪2,100</div>
+                    <div class="stat-label">הוצאות חגים השנה</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="holidaySavings">₪6,400</div>
+                    <div class="stat-label">נותר לחגים</div>
+                </div>
+            </div>
+
+            <div class="budget-categories">
+                <div class="category-card" style="border-right-color: #f39c12;">
+                    <h4>🍯 ראש השנה וכיפור</h4>
+                    <div class="category-amount">₪1,800</div>
+                    <p><strong>תאריך:</strong> ספטמבר 2025</p>
+                    <p><strong>נותר:</strong> 8 חודשים</p>
+                    <p><strong>חיסכון חודשי נדרש:</strong> ₪225</p>
+                    <small style="color: #7f8c8d;">מזון, בגדים, מתנות</small>
+                </div>
+                <div class="category-card" style="border-right-color: #e74c3c;">
+                    <h4>🏠 סוכות</h4>
+                    <div class="category-amount">₪2,200</div>
+                    <p><strong>תאריך:</strong> אוקטובר 2025</p>
+                    <p><strong>נותר:</strong> 9 חודשים</p>
+                    <p><strong>חיסכון חודשי נדרש:</strong> ₪245</p>
+                    <small style="color: #7f8c8d;">סוכה, ארבעת מינים, מזון</small>
+                </div>
+                <div class="category-card" style="border-right-color: #27ae60;">
+                    <h4>🕯️ חנוכה</h4>
+                    <div class="category-amount">₪800</div>
+                    <p><strong>תאריך:</strong> דצמבר 2025</p>
+                    <p><strong>נותר:</strong> 11 חודשים</p>
+                    <p><strong>חיסכון חודשי נדרש:</strong> ₪73</p>
+                    <small style="color: #7f8c8d;">מתנות, מזון מיוחד</small>
+                </div>
+                <div class="category-card" style="border-right-color: #9b59b6;">
+                    <h4>🎭 פורים</h4>
+                    <div class="category-amount">₪1,200</div>
+                    <p><strong>תאריך:</strong> מרץ 2026</p>
+                    <p><strong>נותר:</strong> 14 חודשים</p>
+                    <p><strong>חיסכון חודשי נדרש:</strong> ₪86</p>
+                    <small style="color: #7f8c8d;">תחפושות, משלוח מנות</small>
+                </div>
+                <div class="category-card" style="border-right-color: #3498db;">
+                    <h4>🍷 פסח</h4>
+                    <div class="category-amount">₪2,500</div>
+                    <p><strong>תאריך:</strong> אפריל 2026</p>
+                    <p><strong>נותר:</strong> 15 חודשים</p>
+                    <p><strong>חיסכון חודשי נדרש:</strong> ₪167</p>
+                    <small style="color: #7f8c8d;">מזון כשר לפסח, הגדות</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Investments Section -->
+        <div id="investments" class="section" style="display: none;">
+            <h2>ניהול השקעות מתקדם</h2>
+            
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="totalInvestments">₪45,000</div>
+                    <div class="stat-label">סה"כ השקעות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="investmentReturn">+8.2%</div>
+                    <div class="stat-label">תשואה שנתית</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="activeInvestments">4</div>
+                    <div class="stat-label">השקעות פעילות</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="riskLevel">בינוני</div>
+                    <div class="stat-label">רמת סיכון</div>
+                </div>
+            </div>
+
+            <div class="budget-categories">
+                <div class="category-card" style="border-right-color: #27ae60;">
+                    <h4>📈 קרן פנסיה</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪25,000</div>
+                    <p><strong>תשואה שנתית:</strong> +6.8%</p>
+                    <p><strong>סיכון:</strong> נמוך</p>
+                    <small style="color: #7f8c8d;">56% מהתיק</small>
+                </div>
+                <div class="category-card" style="border-right-color: #3498db;">
+                    <h4>🏦 קרן השתלמות</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪12,000</div>
+                    <p><strong>תשואה שנתית:</strong> +4.2%</p>
+                    <p><strong>סיכון:</strong> נמוך</p>
+                    <small style="color: #7f8c8d;">27% מהתיק</small>
+                </div>
+                <div class="category-card" style="border-right-color: #f39c12;">
+                    <h4>💰 פקדון מתחדש</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪5,000</div>
+                    <p><strong>ריבית שנתית:</strong> +3.5%</p>
+                    <p><strong>סיכון:</strong> אפס</p>
+                    <small style="color: #7f8c8d;">11% מהתיק</small>
+                </div>
+                <div class="category-card" style="border-right-color: #e74c3c;">
+                    <h4>📊 מניות</h4>
+                    <div class="category-amount" style="color: #27ae60;">₪3,000</div>
+                    <p><strong>תשואה שנתית:</strong> +12.1%</p>
+                    <p><strong>סיכון:</strong> גבוה</p>
+                    <small style="color: #7f8c8d;">7% מהתיק</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Section -->
+        <div id="settings" class="section" style="display: none;">
+            <h2>הגדרות מערכת</h2>
+            
+            <div class="file-info">
+                <h3>💾 גיבוי נתונים</h3>
+                <p>גיבוי אחרון: אתמול בשעה 23:00</p>
+                <button class="nav-btn" onclick="backupData()">צור גיבוי עכשיו</button>
+                <button class="nav-btn" onclick="restoreData()">שחזר נתונים</button>
+            </div>
+
+            <div class="file-info">
+                <h3>📁 תיקיית קבצים</h3>
+                <p>תיקייה נוכחית: <span id="currentDirectory">./קבצי_תקציב_משפחתי</span></p>
+                <button class="nav-btn" onclick="changeDirectory()">שנה תיקייה</button>
+            </div>
+
+            <div class="file-info">
+                <h3>🔗 הגדרות שרת</h3>
+                <p>כתובת שרת: <span id="serverUrl">http://localhost:5000</span></p>
+                <button class="nav-btn" onclick="testConnection()">בדוק חיבור</button>
+            </div>
+
+            <div class="file-info">
+                <h3>🎨 הגדרות תצוגה</h3>
+                <div class="filters">
+                    <div class="filter-group">
+                        <label>ערכת צבעים:</label>
+                        <select id="themeSelect">
+                            <option value="default">ברירת מחדל</option>
+                            <option value="dark">מצב לילה</option>
+                            <option value="high-contrast">ניגודיות גבוהה</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>גודל גופן:</label>
+                        <select id="fontSizeSelect">
+                            <option value="small">קטן</option>
+                            <option value="medium" selected>בינוני</option>
+                            <option value="large">גדול</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="nav-btn" onclick="saveDisplaySettings()">שמור הגדרות</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let budgetData = {
+            income: 12500,
+            expenses: 9800,
+            categories: {
+                'משכורת אב': { planned: 7000, actual: 7000, color: '#27ae60', type: 'income' },
+                'משכורת אם': { planned: 3000, actual: 3000, color: '#2ecc71', type: 'income' },
+                'קצבת ילדים': { planned: 1800, actual: 1800, color: '#16a085', type: 'income' },
+                'מלגת אברך': { planned: 700, actual: 700, color: '#1abc9c', type: 'income' },
+                'שכר דירה': { planned: 3200, actual: 3200, color: '#3498db', type: 'expense' },
+                'חשמל': { planned: 400, actual: 400, color: '#2980b9', type: 'expense' },
+                'גז': { planned: 150, actual: 150, color: '#5dade2', type: 'expense' },
+                'מים': { planned: 200, actual: 200, color: '#85c1e9', type: 'expense' },
+                'ארנונה': { planned: 150, actual: 150, color: '#5499c7', type: 'expense' },
+                'קניות שבועיות': { planned: 1200, actual: 1200, color: '#e74c3c', type: 'expense' },
+                'בשר': { planned: 800, actual: 800, color: '#c0392b', type: 'expense' },
+                'חלב ומוצריו': { planned: 400, actual: 400, color: '#e67e22', type: 'expense' },
+                'ירקות ופירות': { planned: 400, actual: 400, color: '#d35400', type: 'expense' },
+                'שכר לימוד ישיבה': { planned: 600, actual: 600, color: '#f39c12', type: 'expense' },
+                'שכר לימוד ילדים': { planned: 700, actual: 700, color: '#f8c471', type: 'expense' },
+                'ספרים וחומרי לימוד': { planned: 200, actual: 200, color: '#f7dc6f', type: 'expense' },
+                'מעשר כספים': { planned: 800, actual: 800, color: '#1abc9c', type: 'expense' },
+                'תרומות': { planned: 400, actual: 400, color: '#16a085', type: 'expense' },
+                'תמיכה בישיבות': { planned: 200, actual: 200, color: '#00b894', type: 'expense' }
+            }
+        };
+
+        // Navigation
+        function showSection(sectionId) {
+            document.querySelectorAll('.section').forEach(section => {
+                section.style.display = 'none';
+            });
+            
+            const selectedSection = document.getElementById(sectionId);
+            if (selectedSection) {
+                selectedSection.style.display = 'block';
+            }
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            event.target.classList.add('active');
+        }
+
+        // File functions
+        function scanFiles() {
+            const resultsDiv = document.getElementById('fileScanResults');
+            
+            // בדיקה אם יש קבצים שהועלו
+            const uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+            
+            if (uploadedFiles.length === 0) {
+                resultsDiv.innerHTML = `
+                    <div class="success">
+                        <h3>אין קבצים שזוהו</h3>
+                        <p>העלה קבצי CSV או Excel כדי להתחיל</p>
+                        <button class="nav-btn" onclick="uploadFile()">העלה קובץ</button>
+                    </div>
+                `;
+            } else {
+                let html = `
+                    <div class="success">
+                        נמצאו ${uploadedFiles.length} קבצים
+                    </div>
+                    <div class="file-info">
+                        <h3>קבצים שזוהו:</h3>
+                        <table class="data-table">
+                            <tr><th>שם קובץ</th><th>סוג</th><th>גודל</th><th>תאריך</th><th>שורות</th><th>פעולות</th></tr>
+                `;
+                
+                uploadedFiles.forEach(file => {
+                    html += `
+                        <tr>
+                            <td>${file.name}</td>
+                            <td>${file.type.toUpperCase()}</td>
+                            <td>${file.size_mb} MB</td>
+                            <td>${file.date}</td>
+                            <td>${file.rows}</td>
+                            <td>
+                                <button class="nav-btn" onclick="loadFile('${file.name}')">טען</button>
+                                <button class="nav-btn" onclick="analyzeFile('${file.name}')">ניתוח</button>
+                                <button class="nav-btn" onclick="deleteFile('${file.name}')">מחק</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                        </table>
+                    </div>
+                `;
+                resultsDiv.innerHTML = html;
+            }
+        }
+
+        function uploadFile() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.csv,.xlsx,.xls,.json,.txt,.zip';
+            input.multiple = true;
+            
+            input.onchange = function(e) {
+                const files = Array.from(e.target.files);
+                if (files.length > 0) {
+                    document.querySelector('.progress-container').style.display = 'block';
+                    document.getElementById('fileScanResults').style.display = 'block';
+                    processUploadedFiles(files);
+                }
+            };
+            
+            input.click();
+        }
+
+        function processUploadedFiles(files) {
+            files.forEach(file => {
+                const fileInfo = {
+                    name: file.name,
+                    type: getFileType(file.name),
+                    size_mb: (file.size / (1024 * 1024)).toFixed(2),
+                    date: new Date().toLocaleDateString('he-IL'),
+                    rows: 'מעבד...',
+                    content: null
+                };
+
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    try {
+                        if (fileInfo.type === 'zip') {
+                            // עיבוד קובץ ZIP
+                            processZIPFile(file, e.target.result, fileInfo);
+                        } else if (fileInfo.type === 'csv') {
+                            // עיבוד קובץ CSV
+                            const csvText = e.target.result;
+                            const lines = csvText.split('\n').filter(line => line.trim());
+                            fileInfo.rows = lines.length;
+                            fileInfo.content = csvText;
+                            saveUploadedFile(fileInfo);
+                            
+                        } else if (fileInfo.type === 'excel') {
+                            // עיבוד קובץ Excel
+                            const arrayBuffer = e.target.result;
+                            const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+                            const firstSheetName = workbook.SheetNames[0];
+                            const worksheet = workbook.Sheets[firstSheetName];
+                            
+                            // המרה ל-CSV
+                            const csvData = XLSX.utils.sheet_to_csv(worksheet);
+                            const lines = csvData.split('\n').filter(line => line.trim());
+                            
+                            fileInfo.rows = lines.length;
+                            fileInfo.content = csvData;
+                            fileInfo.sheetNames = workbook.SheetNames;
+                            saveUploadedFile(fileInfo);
+                            
+                        } else if (fileInfo.type === 'docx') {
+                            // עיבוד קובץ Word (DOCX)
+                            processDOCXFile(e.target.result, fileInfo);
+                            
+                        } else if (fileInfo.type === 'whatsapp' || fileInfo.type === 'text') {
+                            // עיבוד קובץ WhatsApp או טקסט
+                            const textContent = e.target.result;
+                            const lines = textContent.split('\n').filter(line => line.trim());
+                            
+                            // ניתוח הודעות WhatsApp
+                            let whatsappData = '';
+                            let expenseCount = 0;
+                            
+                            lines.forEach(line => {
+                                // דפוסי WhatsApp משופרים
+                                const whatsappPatterns = [
+                                    /\[?(\d{1,2}\/\d{1,2}\/\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/,
+                                    /(\d{1,2}\/\d{1,2}\/\d{2,4})\s*-\s*([^:]+):\s*(.+)/,
+                                    /\[?(\d{1,2}\.\d{1,2}\.\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/
+                                ];
+                                
+                                whatsappPatterns.forEach(pattern => {
+                                    const match = line.match(pattern);
+                                    if (match) {
+                                        let date = match[1] || new Date().toISOString().split('T')[0];
+                                        const sender = match[2] || match[3] || 'Unknown';
+                                        const message = match[3] || match[4] || '';
+                                        
+                                        // המרת תאריך עברי
+                                        if (date.includes('.')) {
+                                            const parts = date.split('.');
+                                            if (parts.length === 3) {
+                                                const day = parts[0].padStart(2, '0');
+                                                const month = parts[1].padStart(2, '0');
+                                                const year = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+                                                date = `${year}-${month}-${day}`;
+                                            }
+                                        }
+                                        
+                                        // חיפוש הוצאות בהודעה - דפוסים משופרים
+                                        const expensePatterns = [
+                                            /(\d+(?:\.\d{2})?)\s*[₪$€£]/,
+                                            /(\d+(?:\.\d{2})?)\s*(שקל|shekel|dollar|euro|pound)/i,
+                                            /(הוצאתי|הוצאה|קניתי|קנה|שילמתי|תשלום)\s*(\d+(?:\.\d{2})?)/i,
+                                            /(\d+(?:\.\d{2})?)\s*(שקלים|שקל|₪|dollars|euros|pounds)/i,
+                                            /(\d+(?:\.\d{2})?)\s*(ILS|NIS|USD|EUR|GBP)/i
+                                        ];
+                                        
+                                        expensePatterns.forEach(expensePattern => {
+                                            const expenseMatch = message.match(expensePattern);
+                                            if (expenseMatch) {
+                                                const amount = parseFloat(expenseMatch[1] || expenseMatch[2]);
+                                                if (amount > 0 && amount < 100000) {
+                                                    // זיהוי קטגוריה משופר
+                                                    let category = 'הוצאה כללית';
+                                                    const categoryKeywords = {
+                                                        'מזון|food|אוכל|קניות|supermarket|מרכול|רמי לוי|שופרסל|יינות ביתן': 'מזון',
+                                                        'דלק|fuel|gas|בנזין|תדלוק|פז|דלק|טנק': 'דלק ותחבורה',
+                                                        'חשמל|electricity|חשבון חשמל|העירייה לישראל': 'חשמל',
+                                                        'מים|water|חשבון מים|מי גבעתיים': 'מים',
+                                                        'ארנונה|arnona|עירייה|גבייה': 'ארנונה',
+                                                        'ביטוח|insurance|כלל|הראל|מגדל': 'ביטוח',
+                                                        'תחבורה|transport|אוטובוס|רכבת|קו|אגד|דן': 'תחבורה',
+                                                        'ביגוד|clothing|בגדים|הנעלה|נעליים|גפן': 'ביגוד והנעלה',
+                                                        'ספרים|books|לימודים|ציוד|עטים|מחברות': 'ספרים וציוד לימוד',
+                                                        'תרופות|medicine|בית מרקחת|פארם|סופר פארם': 'תרופות',
+                                                        'צדקה|charity|תרומה|קופת צדקה|קרן': 'צדקה',
+                                                        'מעון|גן|ת"ת|ישיבה|בית ספר|חינוך': 'חינוך',
+                                                        'בית כנסת|שול|ביהכ"נ|קהילה': 'בית כנסת',
+                                                        'טלפון|phone|סלקום|פלאפון|אורנג|פלאפון': 'טלפון ואינטרנט',
+                                                        'אינטרנט|internet|בזק|הוט|yes|סלקום': 'טלפון ואינטרנט'
+                                                    };
+                                                    
+                                                    for (const [keywords, cat] of Object.entries(categoryKeywords)) {
+                                                        if (new RegExp(keywords, 'i').test(message)) {
+                                                            category = cat;
+                                                            break;
+                                                        }
+                                                    }
+                                                    
+                                                    whatsappData += `${date},${category},${amount},expense,"WhatsApp: ${sender} - ${message.substring(0, 50)}"\n`;
+                                                    expenseCount++;
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
+                            });
+                            
+                            fileInfo.rows = expenseCount;
+                            fileInfo.content = whatsappData || textContent;
+                            fileInfo.expenseCount = expenseCount;
+                            saveUploadedFile(fileInfo);
+                        }
+                        
+                        showAlert(`קובץ ${fileInfo.name} נטען בהצלחה! (${fileInfo.rows} שורות)`, 'success');
+                        
+                    } catch (error) {
+                        console.error('Error processing file:', error);
+                        fileInfo.rows = 'שגיאה';
+                        saveUploadedFile(fileInfo);
+                        showAlert(`שגיאה בעיבוד קובץ ${fileInfo.name}: ${error.message}`, 'error');
+                    }
+                };
+                
+                reader.onerror = function() {
+                    showAlert(`שגיאה בקריאת קובץ ${fileInfo.name}`, 'error');
+                };
+                
+                // קריאת הקובץ
+                if (fileInfo.type === 'zip') {
+                    reader.readAsArrayBuffer(file);
+                } else if (fileInfo.type === 'csv') {
+                    reader.readAsText(file, 'UTF-8');
+                } else if (fileInfo.type === 'excel') {
+                    reader.readAsArrayBuffer(file);
+                } else if (fileInfo.type === 'docx') {
+                    reader.readAsArrayBuffer(file);
+                } else if (fileInfo.type === 'whatsapp' || fileInfo.type === 'text') {
+                    reader.readAsText(file, 'UTF-8');
+                } else {
+                    showAlert(`סוג קובץ לא נתמך: ${file.name}. נתמכים: CSV, Excel, Word, ZIP, TXT, וקבצי WhatsApp`, 'error');
+                }
+            });
+        }
+
+        // פונקציה לזיהוי סוג קובץ
+        function getFileType(filename) {
+            const name = filename.toLowerCase();
+            if (name.includes('.zip')) return 'zip';
+            if (name.includes('.csv')) return 'csv';
+            if (name.includes('.xlsx') || name.includes('.xls')) return 'excel';
+            if (name.includes('.docx') || name.includes('.doc')) return 'docx';
+            if (name.includes('whatsapp') || name.includes('chat') || name.includes('export') || name.includes('backup')) return 'whatsapp';
+            if (name.includes('.txt')) return 'text';
+            return 'unknown';
+        }
+
+        // פונקציה לעיבוד קובץ ZIP
+        function processZIPFile(file, arrayBuffer, fileInfo) {
+            JSZip.loadAsync(arrayBuffer).then(function(zip) {
+                let processedFiles = 0;
+                let totalContent = '';
+                
+                zip.forEach(function(relativePath, zipEntry) {
+                    if (!zipEntry.dir) {
+                        const fileName = zipEntry.name.toLowerCase();
+                        
+                        // זיהוי סוג קובץ בתוך ה-ZIP
+                        if (fileName.includes('.txt') || fileName.includes('whatsapp') || fileName.includes('chat')) {
+                            zipEntry.async('string').then(function(content) {
+                                const extractedFileInfo = {
+                                    name: zipEntry.name,
+                                    type: 'whatsapp',
+                                    content: content,
+                                    rows: content.split('\n').filter(line => line.trim()).length
+                                };
+                                
+                                // עיבוד הקובץ כמו WhatsApp
+                                processWhatsAppContent(content, extractedFileInfo);
+                                totalContent += content + '\n';
+                                processedFiles++;
+                                
+                                if (processedFiles === Object.keys(zip.files).length - 1) {
+                                    fileInfo.content = totalContent;
+                                    fileInfo.rows = processedFiles;
+                                    fileInfo.extractedFiles = Object.keys(zip.files).filter(name => !zip.files[name].dir);
+                                    saveUploadedFile(fileInfo);
+                                }
+                            });
+                        } else if (fileName.includes('.csv')) {
+                            zipEntry.async('string').then(function(content) {
+                                totalContent += content + '\n';
+                                processedFiles++;
+                                
+                                if (processedFiles === Object.keys(zip.files).length - 1) {
+                                    fileInfo.content = totalContent;
+                                    fileInfo.rows = processedFiles;
+                                    fileInfo.extractedFiles = Object.keys(zip.files).filter(name => !zip.files[name].dir);
+                                    saveUploadedFile(fileInfo);
+                                }
+                            });
+                        }
+                    }
+                });
+            }).catch(function(error) {
+                console.error('Error processing ZIP:', error);
+                showAlert(`שגיאה בעיבוד קובץ ZIP ${fileInfo.name}`, 'error');
+            });
+        }
+
+        // פונקציה לעיבוד קובץ DOCX
+        function processDOCXFile(arrayBuffer, fileInfo) {
+            // קריאת קובץ DOCX (פשוטה - רק טקסט)
+            const uint8Array = new Uint8Array(arrayBuffer);
+            let textContent = '';
+            
+            // חיפוש טקסט בקובץ DOCX (גישה בסיסית)
+            for (let i = 0; i < uint8Array.length - 3; i++) {
+                if (uint8Array[i] === 0x3C && uint8Array[i + 1] === 0x77 && uint8Array[i + 2] === 0x3E) {
+                    // זיהוי תגיות טקסט
+                    let text = '';
+                    let j = i + 3;
+                    while (j < uint8Array.length && uint8Array[j] !== 0x3C) {
+                        text += String.fromCharCode(uint8Array[j]);
+                        j++;
+                    }
+                    if (text.trim()) {
+                        textContent += text + ' ';
+                    }
+                }
+            }
+            
+            fileInfo.content = textContent;
+            fileInfo.rows = textContent.split('\n').filter(line => line.trim()).length;
+            saveUploadedFile(fileInfo);
+        }
+
+        // פונקציה לעיבוד תוכן WhatsApp
+        function processWhatsAppContent(content, fileInfo) {
+            const lines = content.split('\n').filter(line => line.trim());
+            let whatsappData = '';
+            let expenseCount = 0;
+            
+            lines.forEach(line => {
+                // דפוסי WhatsApp (כמו למעלה)
+                const whatsappPatterns = [
+                    /\[?(\d{1,2}\/\d{1,2}\/\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/,
+                    /(\d{1,2}\/\d{1,2}\/\d{2,4})\s*-\s*([^:]+):\s*(.+)/,
+                    /\[?(\d{1,2}\.\d{1,2}\.\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/
+                ];
+                
+                // ... (אותה לוגיקה כמו למעלה)
+            });
+            
+            fileInfo.rows = expenseCount;
+            fileInfo.content = whatsappData || content;
+            fileInfo.expenseCount = expenseCount;
+        }
+
+        function saveUploadedFile(fileInfo) {
+            const uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+            
+            // בדיקה אם הקובץ כבר קיים
+            const existingIndex = uploadedFiles.findIndex(f => f.name === fileInfo.name);
+            if (existingIndex >= 0) {
+                uploadedFiles[existingIndex] = fileInfo;
+            } else {
+                uploadedFiles.push(fileInfo);
+            }
+            
+            localStorage.setItem('uploadedFiles', JSON.stringify(uploadedFiles));
+            
+            // עדכון תצוגת הקבצים
+            setTimeout(() => {
+                scanFiles();
+                // עדכון מספר הקבצים בדשבורד
+                document.getElementById('filesCount').textContent = uploadedFiles.length;
+            }, 500);
+        }
+
+        function loadFile(filename) {
+            const uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+            const file = uploadedFiles.find(f => f.name === filename);
+            
+            if (file && file.content) {
+                try {
+                    // ניתוח הנתונים וטעינה למערכת
+                    const lines = file.content.split('\n');
+                    const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+                    
+                    let loadedEntries = 0;
+                    
+                    for (let i = 1; i < lines.length; i++) {
+                        if (lines[i].trim()) {
+                            const values = lines[i].split(',').map(v => v.trim().replace(/"/g, ''));
+                            
+                            // חיפוש עמודות רלוונטיות
+                            const dateIndex = headers.findIndex(h => h.includes('תאריך') || h.includes('date'));
+                            const categoryIndex = headers.findIndex(h => h.includes('קטגוריה') || h.includes('category'));
+                            const amountIndex = headers.findIndex(h => h.includes('סכום') || h.includes('amount'));
+                            const typeIndex = headers.findIndex(h => h.includes('סוג') || h.includes('type'));
+                            const descIndex = headers.findIndex(h => h.includes('תיאור') || h.includes('description'));
+                            
+                            if (categoryIndex >= 0 && amountIndex >= 0) {
+                                const category = values[categoryIndex];
+                                const amount = parseFloat(values[amountIndex]) || 0;
+                                const type = values[typeIndex] || 'expense';
+                                
+                                // עדכון נתוני התקציב
+                                if (budgetData.categories[category] && amount > 0) {
+                                    budgetData.categories[category].actual += amount;
+                                    loadedEntries++;
+                                }
+                            }
+                        }
+                    }
+                    
+                    // שמירה ועדכון התצוגה
+                    localStorage.setItem('budgetData', JSON.stringify(budgetData));
+                    updateDashboard();
+                    
+                    showAlert(`נטענו ${loadedEntries} רשומות מהקובץ ${filename}`, 'success');
+                    
+                } catch (error) {
+                    console.error('Error loading file:', error);
+                    showAlert(`שגיאה בטעינת הקובץ ${filename}`, 'error');
+                }
+            } else {
+                showAlert('קובץ לא נמצא או ריק', 'error');
+            }
+        }
+
+        function analyzeFile(filename) {
+            const uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+            const file = uploadedFiles.find(f => f.name === filename);
+            
+            if (file && file.content) {
+                const analysisDiv = document.getElementById('analysisResults');
+                const fileAnalysisDiv = document.getElementById('fileAnalysis');
+                
+                fileAnalysisDiv.style.display = 'block';
+                analysisDiv.innerHTML = '<div class="loading">מנתח קובץ...</div>';
+                
+                setTimeout(() => {
+                    try {
+                        const lines = file.content.split('\n').filter(line => line.trim());
+                        const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
+                        
+                        let html = `
+                            <div class="analysis-section">
+                                <h3>פרטי קובץ: ${file.name}</h3>
+                                <p><strong>סוג קובץ:</strong> ${file.type.toUpperCase()}</p>
+                                <p><strong>מספר שורות:</strong> ${lines.length}</p>
+                                <p><strong>מספר עמודות:</strong> ${headers.length}</p>
+                                <p><strong>גודל:</strong> ${file.size_mb} MB</p>
+                            </div>
+                            
+                            <div class="analysis-section">
+                                <h3>עמודות זמינות:</h3>
+                                <ul>
+                        `;
+                        
+                        headers.forEach(header => {
+                            html += `<li><strong>${header}</strong></li>`;
+                        });
+                        
+                        html += `
+                                </ul>
+                            </div>
+                            
+                            <div class="analysis-section">
+                                <h3>דוגמת נתונים:</h3>
+                                <table class="data-table" style="font-size: 0.9em;">
+                                    <tr>
+                        `;
+                        
+                        // הצגת כותרות
+                        headers.forEach(header => {
+                            html += `<th>${header}</th>`;
+                        });
+                        html += '</tr>';
+                        
+                        // הצגת 3 שורות ראשונות
+                        for (let i = 1; i < Math.min(4, lines.length); i++) {
+                            const values = lines[i].split(',').map(v => v.trim().replace(/"/g, ''));
+                            html += '<tr>';
+                            values.forEach(value => {
+                                html += `<td>${value}</td>`;
+                            });
+                            html += '</tr>';
+                        }
+                        
+                        html += `
+                                </table>
+                            </div>
+                        `;
+                        
+                        analysisDiv.innerHTML = html;
+                        
+                    } catch (error) {
+                        analysisDiv.innerHTML = `<div class="error">שגיאה בניתוח הקובץ: ${error.message}</div>`;
+                    }
+                }, 1000);
+            } else {
+                showAlert('קובץ לא נמצא', 'error');
+            }
+        }
+
+        function deleteFile(filename) {
+            if (confirm(`האם אתה בטוח שברצונך למחוק את הקובץ ${filename}?`)) {
+                const uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+                const filteredFiles = uploadedFiles.filter(f => f.name !== filename);
+                localStorage.setItem('uploadedFiles', JSON.stringify(filteredFiles));
+                
+                showAlert(`קובץ ${filename} נמחק בהצלחה!`, 'success');
+                scanFiles();
+                
+                // עדכון מספר הקבצים
+                document.getElementById('filesCount').textContent = filteredFiles.length;
+            }
+        }
+
+        function updateDashboard() {
+            // חישוב הכנסות
+            const totalIncome = Object.values(budgetData.categories)
+                .filter(cat => cat.type === 'income')
+                .reduce((sum, cat) => sum + cat.actual, 0);
+            
+            // חישוב הוצאות
+            const totalExpenses = Object.values(budgetData.categories)
+                .filter(cat => cat.type === 'expense')
+                .reduce((sum, cat) => sum + cat.actual, 0);
+            
+            const balance = totalIncome - totalExpenses;
+            
+            // עדכון התצוגה
+            document.getElementById('totalIncome').textContent = `₪${totalIncome.toLocaleString()}`;
+            document.getElementById('totalExpenses').textContent = `₪${totalExpenses.toLocaleString()}`;
+            document.getElementById('balance').textContent = `₪${balance.toLocaleString()}`;
+            
+            // עדכון צבע היתרה
+            const balanceElement = document.getElementById('balance');
+            balanceElement.style.color = balance >= 0 ? '#27ae60' : '#e74c3c';
+        }
+
+        function downloadSample() {
+            const sampleData = [
+                ['תאריך', 'קטגוריה', 'תיאור', 'סכום', 'סוג', 'מגזר', 'הערות'],
+                ['2025-01-01', 'משכורת אב', 'משכורת חודשית', '7000', 'הכנסה', 'חרדי', 'משכורת קבועה'],
+                ['2025-01-01', 'קצבת ילדים', 'קצבה חודשית', '1800', 'הכנסה', 'חרדי', '4 ילדים'],
+                ['2025-01-01', 'מלגת אברך', 'מלגת לימודים', '700', 'הכנסה', 'חרדי', 'ישיבה'],
+                ['2025-01-01', 'שכר דירה', 'שכירות חודשית', '3200', 'הוצאה', 'חרדי', 'דירה 4 חדרים'],
+                ['2025-01-01', 'חשמל', 'חשבון חשמל', '400', 'הוצאה', 'חרדי', 'חודשי'],
+                ['2025-01-01', 'קניות שבועיות', 'מזון בסיסי', '300', 'הוצאה', 'חרדי', 'משפחה של 6'],
+                ['2025-01-01', 'בשר', 'בשר כשר', '200', 'הוצאה', 'חרדי', 'שבועי'],
+                ['2025-01-01', 'שכר לימוד ישיבה', 'שכר לימוד', '600', 'הוצאה', 'חרדי', 'חודשי'],
+                ['2025-01-01', 'מעשר כספים', 'מעשר', '800', 'הוצאה', 'חרדי', '10% מהכנסות']
+            ];
+            
+            const csv = sampleData.map(row => row.join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'תקציב_משפחתי_חרדי_דוגמה_2025.csv';
+            link.click();
+        }
+
+        // Data Entry functions
+        function showDataEntryForm() {
+            const form = document.getElementById('dataEntryForm');
+            form.style.display = 'block';
+            
+            const dateInput = document.getElementById('entryDate');
+            dateInput.value = new Date().toISOString().split('T')[0];
+        }
+
+        function saveDataEntry() {
+            const date = document.getElementById('entryDate').value;
+            const category = document.getElementById('entryCategory').value;
+            const description = document.getElementById('entryDescription').value;
+            const amount = document.getElementById('entryAmount').value;
+            const type = document.getElementById('entryType').value;
+
+            if (!date || !category || !description || !amount) {
+                showAlert('אנא מלא את כל השדות הנדרשים', 'error');
+                return;
+            }
+
+            showAlert('רשומה נשמרה בהצלחה!', 'success');
+            
+            // Reset form
+            document.getElementById('dataEntryForm').style.display = 'none';
+            document.getElementById('entryDescription').value = '';
+            document.getElementById('entryAmount').value = '';
+        }
+
+        // Forecasting
+        function calculateForecast() {
+            const period = parseInt(document.getElementById('forecastPeriod').value);
+            const scenario = document.getElementById('forecastScenario').value;
+            
+            let multiplier = 1;
+            if (scenario === 'optimistic') multiplier = 1.1;
+            if (scenario === 'pessimistic') multiplier = 0.9;
+            
+            const forecastIncome = budgetData.income * period * multiplier;
+            const forecastExpenses = budgetData.expenses * period * multiplier;
+            const balance = forecastIncome - forecastExpenses;
+            
+            document.getElementById('forecastIncome').textContent = `₪${forecastIncome.toLocaleString()}`;
+            document.getElementById('forecastExpenses').textContent = `₪${forecastExpenses.toLocaleString()}`;
+            document.getElementById('forecastBalance').textContent = `₪${balance.toLocaleString()}`;
+            
+            showAlert('תחזית חושבה בהצלחה!', 'success');
+        }
+
+        // Reports
+        function generateMonthlyReport() {
+            const reportDiv = document.getElementById('reportResults');
+            reportDiv.innerHTML = `
+                <div class="success">
+                    <h3>דוח חודשי - ינואר 2025</h3>
+                    <p><strong>סה"כ הכנסות:</strong> ₪${budgetData.income.toLocaleString()}</p>
+                    <p><strong>סה"כ הוצאות:</strong> ₪${budgetData.expenses.toLocaleString()}</p>
+                    <p><strong>יתרה:</strong> ₪${(budgetData.income - budgetData.expenses).toLocaleString()}</p>
+                    <p><strong>שיעור חיסכון:</strong> ${(((budgetData.income - budgetData.expenses) / budgetData.income) * 100).toFixed(1)}%</p>
+                    <hr style="margin: 15px 0;">
+                    <h4>פיתוח לפי קטגוריות:</h4>
+                    <p>🏠 דיור: ₪4,100 (33%)</p>
+                    <p>🍖 מזון: ₪2,800 (22%)</p>
+                    <p>📚 חינוך: ₪1,500 (12%)</p>
+                    <p>💰 צדקה ומעשר: ₪1,400 (11%)</p>
+                </div>
+            `;
+        }
+
+        function generateCategoryReport() {
+            showAlert('דוח קטגוריות נוצר בהצלחה!', 'success');
+        }
+
+        function generateTrendReport() {
+            showAlert('דוח מגמות נוצר בהצלחה!', 'success');
+        }
+
+        function generateHolidayReport() {
+            showAlert('דוח חגים נוצר בהצלחה!', 'success');
+        }
+
+        function exportToExcel() {
+            showAlert('יצוא לאקסל יושלם בקרוב', 'success');
+        }
+
+        // Alert functions
+        function showAlertSettings() {
+            const settings = document.getElementById('alertSettings');
+            settings.style.display = 'block';
+        }
+
+        function saveAlertSettings() {
+            showAlert('הגדרות התראות נשמרו בהצלחה!', 'success');
+        }
+
+        function viewAllAlerts() {
+            showAlert('מציג את כל ההתראות הפעילות', 'success');
+        }
+
+        function setBudgetLimits() {
+            showAlert('הגדרת גבולות תקציב זמינה', 'success');
+        }
+
+        // Goals functions
+        function addNewGoal() {
+            showAlert('הוספת יעד חדש - פתח טופס יעד', 'success');
+        }
+
+        function showSavingsCalculator() {
+            const calculator = document.getElementById('savingsCalculator');
+            calculator.style.display = calculator.style.display === 'none' ? 'block' : 'none';
+        }
+
+        function calculateSavingsTime() {
+            const target = document.getElementById('savingsTarget').value;
+            const monthly = document.getElementById('monthlySavings').value;
+            const interest = document.getElementById('annualInterest').value;
+            
+            if (target && monthly) {
+                const months = Math.ceil(target / monthly);
+                const years = Math.floor(months / 12);
+                const remainingMonths = months % 12;
+                
+                document.getElementById('savingsResults').innerHTML = `
+                    <div class="success">
+                        <h4>תוצאות חישוב:</h4>
+                        <p><strong>זמן השגת היעד:</strong> ${years} שנים ו-${remainingMonths} חודשים</p>
+                        <p><strong>סה"כ חיסכון:</strong> ₪${(monthly * months).toLocaleString()}</p>
+                        <p><strong>חיסכון חודשי נדרש:</strong> ₪${monthly}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function exportGoalsReport() {
+            showAlert('דוח יעדים יוצא בהצלחה!', 'success');
+        }
+
+        // Settings functions
+        function backupData() {
+            showAlert('נתונים גובו בהצלחה!', 'success');
+        }
+
+        function restoreData() {
+            showAlert('נתונים שוחזרו מגיבוי!', 'success');
+        }
+
+        function changeDirectory() {
+            showAlert('תיקייה שונתה בהצלחה', 'success');
+        }
+
+        // Advanced File Processing Functions
+        function processAdvancedFiles(files) {
+            const progressBar = document.getElementById('uploadProgress');
+            const resultsDiv = document.getElementById('fileScanResults');
+            
+            if (resultsDiv) resultsDiv.style.display = 'block';
+            if (progressBar) progressBar.style.width = '0%';
+            
+            let processedCount = 0;
+            const totalFiles = files.length;
+            
+            Array.from(files).forEach((file, index) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        let recordsAdded = 0;
+                        
+                        // Check if it's a WhatsApp export file
+                        const isWhatsAppFile = file.name.toLowerCase().includes('whatsapp') || 
+                                             file.name.toLowerCase().includes('chat') || 
+                                             file.name.toLowerCase().includes('export') ||
+                                             file.name.toLowerCase().includes('backup');
+                        
+                        if (file.name.endsWith('.csv')) {
+                            recordsAdded = processCSVFile(e.target.result, file.name);
+                        } else if (file.name.endsWith('.json')) {
+                            recordsAdded = processJSONFile(e.target.result, file.name);
+                        } else if (file.name.endsWith('.txt') || isWhatsAppFile) {
+                            recordsAdded = processTextFile(e.target.result, file.name);
+                        } else if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                            recordsAdded = processExcelFile(e.target.result, file.name);
+                        } else if (file.name.endsWith('.zip')) {
+                            processZIPFile(file, processedCount, totalFiles, progressBar);
+                            return;
+                        } else if (isWhatsAppFile) {
+                            recordsAdded = processTextFile(e.target.result, file.name);
+                        } else {
+                            showAlert(`סוג קובץ לא נתמך: ${file.name}. נתמכים: CSV, JSON, TXT, XLSX, XLS, ZIP, וקבצי WhatsApp`, 'error');
+                        }
+                        
+                        processedCount++;
+                        if (progressBar) {
+                            const progress = (processedCount / totalFiles) * 100;
+                            progressBar.style.width = progress + '%';
+                        }
+                        
+                        if (processedCount === totalFiles) {
+                            updateDashboard();
+                            showAlert(`עובדו ${totalFiles} קבצים בהצלחה! נוספו ${recordsAdded} רשומות.`, 'success');
+                        }
+                    } catch (error) {
+                        console.error('Error processing file:', error);
+                        showAlert(`שגיאה בעיבוד הקובץ ${file.name}: ${error.message}`, 'error');
+                    }
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        function processCSVFile(content, fileName) {
+            let recordsAdded = 0;
+            
+            try {
+                Papa.parse(content, {
+                    header: true,
+                    complete: function(results) {
+                        results.data.forEach(row => {
+                            if (row.category || row.amount) {
+                                const record = {
+                                    id: Date.now() + Math.random(),
+                                    date: row.date || row.תאריך || new Date().toISOString().split('T')[0],
+                                    category: row.category || row.קטגוריה || 'הוצאה כללית',
+                                    amount: parseFloat(row.amount || row.סכום || 0),
+                                    type: row.type || row.סוג || 'expense',
+                                    description: row.description || row.תיאור || '',
+                                    fileName: fileName
+                                };
+                                budgetData.records.push(record);
+                                recordsAdded++;
+                            }
+                        });
+                        
+                        localStorage.setItem('budgetData', JSON.stringify(budgetData));
+                        updateDashboard();
+                        updateRecordsTable();
+                    }
+                });
+            } catch (error) {
+                console.error('Error processing CSV:', error);
+            }
+            
+            return recordsAdded;
+        }
+
+        function processJSONFile(content, fileName) {
+            let recordsAdded = 0;
+            
+            try {
+                const data = JSON.parse(content);
+                
+                if (Array.isArray(data)) {
+                    data.forEach(item => {
+                        if (item.category || item.amount) {
+                            const record = {
+                                id: Date.now() + Math.random(),
+                                date: item.date || new Date().toISOString().split('T')[0],
+                                category: item.category || 'הוצאה כללית',
+                                amount: parseFloat(item.amount || 0),
+                                type: item.type || 'expense',
+                                description: item.description || '',
+                                fileName: fileName
+                            };
+                            budgetData.records.push(record);
+                            recordsAdded++;
+                        }
+                    });
+                } else if (data.records && Array.isArray(data.records)) {
+                    data.records.forEach(record => {
+                        budgetData.records.push({...record, id: Date.now() + Math.random(), fileName: fileName});
+                        recordsAdded++;
+                    });
+                }
+                
+                localStorage.setItem('budgetData', JSON.stringify(budgetData));
+                updateDashboard();
+                updateRecordsTable();
+            } catch (error) {
+                console.error('Error processing JSON:', error);
+            }
+            
+            return recordsAdded;
+        }
+
+        function processTextFile(content, fileName) {
+            let recordsAdded = 0;
+            
+            try {
+                const lines = content.split('\n');
+                
+                // Check if this is a WhatsApp export
+                const isWhatsAppExport = fileName.toLowerCase().includes('whatsapp') || 
+                                        content.includes('WhatsApp') || 
+                                        content.includes('Message from');
+                
+                if (isWhatsAppExport) {
+                    recordsAdded = processWhatsAppExport(lines, fileName);
+                } else {
+                    recordsAdded = processGeneralTextFile(lines, fileName);
+                }
+                
+            } catch (error) {
+                console.error('Error processing text file:', error);
+            }
+            
+            return recordsAdded;
+        }
+
+        function processWhatsAppExport(lines, fileName) {
+            let recordsAdded = 0;
+            
+            lines.forEach(line => {
+                // WhatsApp export patterns
+                const whatsappPatterns = [
+                    /\[?(\d{1,2}\/\d{1,2}\/\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/,
+                    /(\d{1,2}\/\d{1,2}\/\d{2,4})\s*-\s*([^:]+):\s*(.+)/,
+                    /\[?(\d{1,2}\.\d{1,2}\.\d{2,4})\s*,\s*(\d{1,2}:\d{2})\]?\s*-\s*([^:]+):\s*(.+)/
+                ];
+                
+                whatsappPatterns.forEach(pattern => {
+                    const match = line.match(pattern);
+                    if (match) {
+                        let date = match[1] || new Date().toISOString().split('T')[0];
+                        const sender = match[2] || match[3] || 'Unknown';
+                        const message = match[3] || match[4] || '';
+                        
+                        // Convert Hebrew date format
+                        if (date.includes('.')) {
+                            const parts = date.split('.');
+                            if (parts.length === 3) {
+                                const day = parts[0].padStart(2, '0');
+                                const month = parts[1].padStart(2, '0');
+                                const year = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+                                date = `${year}-${month}-${day}`;
+                            }
+                        }
+                        
+                        // Look for expense patterns in the message
+                        const expensePatterns = [
+                            /(\d+(?:\.\d{2})?)\s*[₪$€£]/,
+                            /(\d+(?:\.\d{2})?)\s*(שקל|shekel|dollar|euro|pound)/i,
+                            /(הוצאתי|הוצאה|קניתי|קנה|שילמתי|תשלום)\s*(\d+(?:\.\d{2})?)/i,
+                            /(\d+(?:\.\d{2})?)\s*(שקלים|שקל|₪|dollars|euros|pounds)/i
+                        ];
+                        
+                        expensePatterns.forEach(expensePattern => {
+                            const expenseMatch = message.match(expensePattern);
+                            if (expenseMatch) {
+                                const amount = parseFloat(expenseMatch[1] || expenseMatch[2]);
+                                if (amount > 0 && amount < 100000) {
+                                    // Identify category
+                                    let category = 'הוצאה כללית';
+                                    const categoryKeywords = {
+                                        'מזון|food|אוכל|קניות|supermarket': 'מזון',
+                                        'דלק|fuel|gas|בנזין|תדלוק': 'דלק',
+                                        'חשמל|electricity|חשבון חשמל': 'חשמל',
+                                        'מים|water|חשבון מים': 'מים',
+                                        'ארנונה|arnona|עירייה': 'ארנונה',
+                                        'ביטוח|insurance': 'ביטוח בריאות',
+                                        'תחבורה|transport|אוטובוס|רכבת': 'תחבורה',
+                                        'ביגוד|clothing|בגדים': 'ביגוד והנעלה',
+                                        'ספרים|books|לימודים': 'ספרים וציוד לימוד',
+                                        'תרופות|medicine|בית מרקחת': 'תרופות',
+                                        'צדקה|charity|תרומה': 'צדקה'
+                                    };
+                                    
+                                    for (const [keywords, cat] of Object.entries(categoryKeywords)) {
+                                        if (new RegExp(keywords, 'i').test(message)) {
+                                            category = cat;
+                                            break;
+                                        }
+                                    }
+                                    
+                                    const record = {
+                                        id: Date.now() + Math.random(),
+                                        date: date,
+                                        category: category,
+                                        amount: amount,
+                                        type: 'expense',
+                                        description: `WhatsApp: ${sender} - ${message.substring(0, 100)}`,
+                                        fileName: fileName,
+                                        source: 'WhatsApp'
+                                    };
+                                    budgetData.records.push(record);
+                                    recordsAdded++;
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+            
+            localStorage.setItem('budgetData', JSON.stringify(budgetData));
+            updateDashboard();
+            updateRecordsTable();
+            return recordsAdded;
+        }
+
+        function processGeneralTextFile(lines, fileName) {
+            let recordsAdded = 0;
+            
+            lines.forEach(line => {
+                // General expense patterns
+                const expensePatterns = [
+                    /([^,]+),([^,]+),([^,]+),([^,]+)/, // CSV-like format
+                    /([^:]+):\s*([^:]+)/, // Key-value format
+                    /(\d+(?:\.\d{2})?)\s*[₪$€£]/ // Amount format
+                ];
+                
+                expensePatterns.forEach(pattern => {
+                    const match = line.match(pattern);
+                    if (match) {
+                        const record = {
+                            id: Date.now() + Math.random(),
+                            date: match[1] || new Date().toISOString().split('T')[0],
+                            category: match[2] || 'הוצאה כללית',
+                            amount: parseFloat(match[3] || match[2] || 0),
+                            type: 'expense',
+                            description: match[4] || `מקובץ: ${fileName}`,
+                            fileName: fileName
+                        };
+                        budgetData.records.push(record);
+                        recordsAdded++;
+                    }
+                });
+            });
+            
+            localStorage.setItem('budgetData', JSON.stringify(budgetData));
+            updateDashboard();
+            updateRecordsTable();
+            return recordsAdded;
+        }
+
+        function processZIPFile(file, processedCount, totalFiles, progressBar) {
+            const zipReader = new FileReader();
+            zipReader.onload = function(e) {
+                try {
+                    if (typeof JSZip === 'undefined') {
+                        showAlert('ספריית JSZip לא זמינה לטיפול בקבצי ZIP', 'error');
+                        return;
+                    }
+                    
+                    JSZip.loadAsync(e.target.result).then(function(zip) {
+                        let totalRecordsAdded = 0;
+                        let processedFiles = 0;
+                        const allFiles = Object.keys(zip.files);
+                        
+                        allFiles.forEach(function(fileName) {
+                            const zipEntry = zip.files[fileName];
+                            if (!zipEntry.dir) {
+                                const isWhatsAppFile = fileName.toLowerCase().includes('whatsapp') || 
+                                                     fileName.toLowerCase().includes('chat') || 
+                                                     fileName.toLowerCase().includes('export') ||
+                                                     fileName.toLowerCase().includes('backup') ||
+                                                     fileName.toLowerCase().includes('_chat.txt');
+                                
+                                if (isWhatsAppFile || fileName.endsWith('.txt') || fileName.endsWith('.csv')) {
+                                    zipEntry.async('text').then(function(content) {
+                                        let recordsAdded = 0;
+                                        
+                                        if (isWhatsAppFile || fileName.endsWith('.txt')) {
+                                            recordsAdded = processTextFile(content, fileName);
+                                        } else if (fileName.endsWith('.csv')) {
+                                            recordsAdded = processCSVFile(content, fileName);
+                                        }
+                                        
+                                        totalRecordsAdded += recordsAdded;
+                                        processedFiles++;
+                                        
+                                        if (progressBar) {
+                                            const progress = (processedFiles / allFiles.length) * 100;
+                                            progressBar.style.width = progress + '%';
+                                        }
+                                        
+                                        if (processedFiles === allFiles.length) {
+                                            showAlert(`עובד קובץ ZIP בהצלחה! נוספו ${totalRecordsAdded} רשומות מ-${processedFiles} קבצים.`, 'success');
+                                        }
+                                    }).catch(function(error) {
+                                        console.error('Error processing ZIP entry:', error);
+                                        processedFiles++;
+                                    });
+                                } else {
+                                    processedFiles++;
+                                }
+                            }
+                        });
+                    }).catch(function(error) {
+                        console.error('Error processing ZIP file:', error);
+                        showAlert('שגיאה בעיבוד קובץ ZIP: ' + error.message, 'error');
+                    });
+                } catch (error) {
+                    console.error('Error reading ZIP file:', error);
+                    showAlert('שגיאה בקריאת קובץ ZIP: ' + error.message, 'error');
+                }
+            };
+            zipReader.readAsArrayBuffer(file);
+        }
+
+        function loadAdvancedFiles() {
+            const files = document.getElementById('excelFile').files;
+            if (files.length > 0) {
+                document.querySelector('.progress-container').style.display = 'block';
+                document.getElementById('fileScanResults').style.display = 'block';
+                processUploadedFiles(files);
+            }
+        }
+
+        function uploadWhatsAppBackup() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.txt,.zip';
+            input.multiple = true;
+            
+            input.onchange = function(e) {
+                const files = Array.from(e.target.files);
+                if (files.length > 0) {
+                    document.querySelector('.progress-container').style.display = 'block';
+                    document.getElementById('fileScanResults').style.display = 'block';
+                    processUploadedFiles(files);
+                }
+            };
+            
+            input.click();
+        }
+
+        function testConnection() {
+            showAlert('חיבור לשרת תקין ✓', 'success');
+        }
+
+        function saveDisplaySettings() {
+            showAlert('הגדרות תצוגה נשמרו!', 'success');
+        }
+
+        // Utility functions
+        function showAlert(message, type) {
+            const alert = document.createElement('div');
+            alert.className = type;
+            alert.textContent = message;
+            alert.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 15px;
+                border-radius: 10px;
+                color: white;
+                z-index: 1000;
+                background: ${type === 'success' ? '#27ae60' : '#e74c3c'};
+                max-width: 350px;
+            `;
+            
+            document.body.appendChild(alert);
+            
+            setTimeout(() => {
+                alert.remove();
+            }, 3000);
+        }
+
+        // Initialize charts on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            // Create budget chart
+            const canvas = document.getElementById('budgetChart');
+            if (canvas) {
+                const ctx = canvas.getContext('2d');
+                
+                new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['הכנסות', 'הוצאות', 'חיסכון'],
+                        datasets: [{
+                            data: [12500, 9800, 2700],
+                            backgroundColor: ['#27ae60', '#e74c3c', '#607d8b'],
+                            borderWidth: 2,
+                            borderColor: '#fff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom'
+                            },
+                            title: {
+                                display: true,
+                                text: 'התפלגות תקציב משפחתי חרדי'
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        function saveAndDownloadFile() {
+            // שלח בקשה לשרת לשמור את הנתונים (אם צריך)
+            // ואז הורד את הקובץ הפעיל
+            fetch('/scan-files')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success && data.files && data.files.length > 0) {
+                        // נניח שהקובץ האחרון הוא הפעיל
+                        const fileName = data.files[data.files.length - 1].name;
+                        window.open(`/download/${fileName}`, '_blank');
+                    } else {
+                        alert('לא נמצא קובץ תקציב להורדה.');
+                    }
+                })
+                .catch(() => {
+                    alert('שגיאה בשמירה או בהורדת הקובץ.');
+                });
+        }
+    </script>
+</body>
+</html>

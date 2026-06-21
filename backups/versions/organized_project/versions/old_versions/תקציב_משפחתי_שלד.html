@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+  <meta charset="UTF-8" />
+  <title>דוח הוצאות מותאם אישי</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" />
+  <style>
+    body { direction: rtl; background: #f8f9fa; padding: 1rem; }
+    .container { max-width: 1200px; margin: auto; }
+    .hidden { display: none; }
+    .category-card { background: #fff; padding: 1rem; margin-bottom: 1rem; border-radius: 8px; cursor: pointer; }
+    .category-header { font-weight: bold; font-size: 1.1rem; }
+    .btn-actions { margin-top: 1rem; }
+    .subcategories { padding: 0.5rem; margin-top: 0.5rem; border-top: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="mb-4">📋 מערכת התאמה אישית של הוצאות</h1>
+    <p>ענה על השאלות כדי שנבנה עבורך קטגוריות הוצאות מותאמות אישית.</p>
+
+    <form id="setupForm">
+      <div class="mb-3">
+        <label class="form-label">כמה ילדים יש במשפחה?</label>
+        <input type="number" id="childrenCount" class="form-control" min="0" placeholder="לדוגמה: 5" />
+      </div>
+      <div id="childrenDetails" class="hidden mb-3"></div>
+      <div class="mb-3">
+        <label class="form-label">מה מצב העבודה של הגבר?</label>
+        <select id="husbandStatus" class="form-select">
+          <option value="">בחר</option>
+          <option value="employee">עובד שכיר</option>
+          <option value="self">עצמאי</option>
+          <option value="student">סטודנט</option>
+          <option value="avrech">אברך</option>
+          <option value="other">אחר</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">מה מצב העבודה של האישה?</label>
+        <select id="wifeStatus" class="form-select">
+          <option value="">בחר</option>
+          <option value="employee">עובדת שכירה</option>
+          <option value="self">עצמאית</option>
+          <option value="student">סטודנטית</option>
+          <option value="other">אחר</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">הכנסה חודשית כוללת (₪):</label>
+        <input type="number" id="totalIncome" class="form-control" placeholder="לדוגמה: 15000" />
+      </div>
+      <div class="btn-actions">
+        <button type="button" class="btn btn-primary" onclick="generateCategories()">בנה קטגוריות</button>
+        <button type="button" class="btn btn-secondary" onclick="clearForm()">נקה טופס</button>
+      </div>
+    </form>
+
+    <div id="categoriesContainer" class="mt-4 hidden">
+      <h3>הוצאות מותאמות אישית</h3>
+      <p>כאן יוצגו כל קטגוריות ההוצאות המותאמות על סמך הפרטים שהוזנו.</p>
+      <div class="btn-actions">
+        <button type="button" class="btn btn-success" onclick="saveCategories()">שמור קטגוריות</button>
+        <button type="button" class="btn btn-danger" onclick="printCategories()">הדפס</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const categoriesContainer = document.getElementById('categoriesContainer');
+    const childrenDetails = document.getElementById('childrenDetails');
+    const childrenCountInput = document.getElementById('childrenCount');
+
+    childrenCountInput.addEventListener('input', () => {
+      const count = parseInt(childrenCountInput.value) || 0;
+      childrenDetails.innerHTML = '';
+      if (count > 0) {
+        childrenDetails.classList.remove('hidden');
+        for (let i = 1; i <= count; i++) {
+          const row = document.createElement('div');
+          row.className = 'mb-2';
+          row.innerHTML = `
+            <label class="form-label">גיל הילד ${i}</label>
+            <input type="number" class="form-control child-age" min="0" placeholder="גיל" />
+          `;
+          childrenDetails.appendChild(row);
+        }
+      } else {
+        childrenDetails.classList.add('hidden');
+      }
+    });
+
+    function generateCategories() {
+      categoriesContainer.innerHTML = '<h3>קטגוריות הוצאות מותאמות אישית</h3>';
+      const childrenCount = parseInt(childrenCountInput.value) || 0;
+      const husbandStatus = document.getElementById('husbandStatus').value;
+      const wifeStatus = document.getElementById('wifeStatus').value;
+
+      const baseCategories = [];
+      baseCategories.push('דיור', 'מזון ושבת', 'בריאות', 'תחבורה', 'חינוך', 'ביטוחים ומסים');
+      if (childrenCount > 0) {
+        baseCategories.push('הוצאות ילדים', 'חינוך ילדים', 'גנים', 'חוגים', 'חוגי העשרה');
+      }
+      if (husbandStatus === 'avrech') baseCategories.push('כולל / מלגת אברך');
+      if (husbandStatus === 'student' || wifeStatus === 'student') baseCategories.push('לימודים / שכר לימוד');
+      if (husbandStatus === 'employee' || wifeStatus === 'employee') baseCategories.push('נסיעות לעבודה', 'ביגוד עבודה');
+      baseCategories.push('אירועים משפחתיים', 'מתנות לאישה / ילדים', 'חגים', 'שבתות', 'תרומות ומעשרות', 'הלוואות וחובות', 'הוצאות בלתי צפויות', 'פנאי ונופש');
+      baseCategories.forEach(cat => {
+        const div = document.createElement('div');
+        div.className = 'category-card';
+        div.innerHTML = `<div class="category-header">${cat}</div>`;
+        div.addEventListener('click', () => toggleSubcategories(div, cat));
+        categoriesContainer.appendChild(div);
+      });
+      categoriesContainer.classList.remove('hidden');
+    }
+
+    function toggleSubcategories(card, category) {
+      let sub = card.querySelector('.subcategories');
+      if (sub) {
+        sub.remove();
+        return;
+      }
+      sub = document.createElement('div');
+      sub.className = 'subcategories';
+      sub.innerHTML = `<p>תתי קטגוריות עבור ${category}:</p><ul><li>דוגמה 1</li><li>דוגמה 2</li><li>דוגמה 3</li></ul>`;
+      card.appendChild(sub);
+    }
+
+    function clearForm() {
+      document.getElementById('setupForm').reset();
+      childrenDetails.innerHTML = '';
+      childrenDetails.classList.add('hidden');
+      categoriesContainer.classList.add('hidden');
+      categoriesContainer.innerHTML = '';
+    }
+
+    function saveCategories() {
+      alert('הקטגוריות נשמרו בהצלחה!');
+    }
+
+    function printCategories() {
+      window.print();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FINANCA - מערכת ניהול משבר כלכלי חרדית</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #4a90e2 0%, #357abd 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .financa-header {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .financa-logo {
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+
+        .financa-logo::before {
+            content: "📊";
+            margin-left: 10px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* התראת משבר */
+        .crisis-banner {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 1.4em;
+            font-weight: bold;
+            animation: criticalPulse 1.5s infinite;
+            border: 3px solid #ff4757;
+        }
+
+        @keyframes criticalPulse {
+            0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(231, 76, 60, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+        }
+
+        /* דשבורד */
+        .dashboard {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+        }
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .summary-card {
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            color: white;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+
+        .summary-card h3 {
+            font-size: 2.2em;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .card-income { background: linear-gradient(135deg, #27ae60, #229954); }
+        .card-expense { background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .card-balance-negative { 
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            animation: urgentShake 1s infinite;
+        }
+        .card-debt { background: linear-gradient(135deg, #8e44ad, #7d3c98); }
+
+        @keyframes urgentShake {
+            0%, 100% { transform: translateY(0); }
+            25% { transform: translateY(-3px); }
+            75% { transform: translateY(3px); }
+        }
+
+        /* גרפי התקדמות */
+        .progress-item {
+            margin-bottom: 20px;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .progress-bar {
+            background: #ecf0f1;
+            border-radius: 12px;
+            height: 14px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 12px;
+            transition: width 0.8s ease;
+        }
+
+        .progress-normal { background: linear-gradient(90deg, #4a90e2, #357abd); }
+        .progress-warning { background: linear-gradient(90deg, #f39c12, #e67e22); }
+        .progress-critical { 
+            background: linear-gradient(90deg, #e74c3c, #c0392b);
+            animation: progressPulse 1.5s infinite;
+        }
+
+        @keyframes progressPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* כפתורים */
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 8px 5px;
+            box-shadow: 0 4px 15px rgba(74, 144, 226, 0.3);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(74, 144, 226, 0.4);
+        }
+
+        .btn-critical {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            animation: btnUrgent 2s infinite;
+        }
+
+        @keyframes btnUrgent {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .btn-warning { background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .btn-success { background: linear-gradient(135deg, #27ae60, #229954); }
+
+        /* התראות */
+        .emergency-contact {
+            background: #ffebee;
+            border: 3px solid #e74c3c;
+            border-radius: 12px;
+            padding: 20px;
+            margin: 15px 0;
+            font-weight: bold;
+            animation: contactPulse 3s infinite;
+        }
+
+        @keyframes contactPulse {
+            0%, 100% { border-color: #e74c3c; }
+            50% { border-color: #ff6b7a; }
+        }
+
+        /* טאבים */
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            overflow: hidden;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 22px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 700;
+            border-bottom: 4px solid transparent;
+        }
+
+        .tab.active {
+            background: #4a90e2;
+            color: white;
+            border-bottom-color: #357abd;
+        }
+
+        .tab.crisis {
+            background: #e74c3c;
+            color: white;
+            animation: tabAlert 2s infinite;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* מדריך שלבים */
+        .step {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            position: relative;
+            padding-right: 60px;
+        }
+
+        .step-number {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #4a90e2;
+            color: white;
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .step-urgent .step-number {
+            background: #e74c3c;
+            animation: stepPulse 1.5s infinite;
+        }
+
+        @keyframes stepPulse {
+            0%, 100% { transform: translateY(-50%) scale(1); }
+            50% { transform: translateY(-50%) scale(1.15); }
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 25px;
+            left: 25px;
+            background: #27ae60;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        @media (max-width: 1200px) {
+            .dashboard { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 768px) {
+            .summary-cards { grid-template-columns: 1fr; }
+            .tabs { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="offline-indicator">🔄 עובד ללא אינטרנט</div>
+    
+    <!-- כותרת FINANCA -->
+    <div class="financa-header">
+        <div class="financa-logo">
+            FINANCA
+            <div style="font-size: 0.6em; margin-right: 10px;">מערכת ניהול משבר כלכלי חרדית</div>
+        </div>
+        <div style="display: flex; gap: 15px;">
+            <button class="btn" onclick="exportToPaamonim()">📊 ייצוא פעמונים</button>
+            <button class="btn btn-success" onclick="exportToMesilah()">🎯 ייצוא מסילה</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- התראת משבר קריטי -->
+        <div class="crisis-banner">
+            🚨 זוהה מצב משבר כלכלי חמור! גירעון של ₪2,400 וחובות ₪45,000 - נדרשת פעולה מיידית!
+        </div>
+
+        <!-- דשבורד ראשי -->
+        <div class="dashboard">
+            <div class="panel">
+                <h2 style="margin-bottom: 25px; color: #2c3e50; border-bottom: 4px solid #4a90e2; padding-bottom: 15px;">
+                    📊 דוח מצב משפחתי - משבר כלכלי
+                </h2>
+                
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span>🏠 דיור ושכירות</span>
+                        <span style="color: #f39c12;">₪4,500 (35%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill progress-warning" style="width: 85%"></div>
+                    </div>
+                    <small style="color: #f39c12;">85% מההכנסה - מעל הממלץ</small>
+                </div>
+                
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span>🛒 מזון וצרכים</span>
+                        <span style="color: #e74c3c;">₪3,800 (30%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill progress-critical" style="width: 95%"></div>
+                    </div>
+                    <small style="color: #e74c3c;">🚨 מעל התקציב - נדרש חיסכון מיידי</small>
+                </div>
+
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span>💳 תשלומי חובות</span>
+                        <span style="color: #e74c3c;">₪2,400 (19%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill progress-critical" style="width: 100%"></div>
+                    </div>
+                    <small style="color: #e74c3c;">🚨 מצב קריטי - חובות גבוהים מדי</small>
+                </div>
+
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span>📚 חינוך ולימודים</span>
+                        <span style="color: #e74c3c;">₪2,200 (17%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill progress-critical" style="width: 88%"></div>
+                    </div>
+                    <small style="color: #e74c3c;">6 ילדים - עלות גבוהה</small>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3 style="margin-bottom: 25px; color: #2c3e50;">💰 סיכום כספי</h3>
+                
+                <div class="summary-cards">
+                    <div class="summary-card card-income">
+                        <h3>₪12,800</h3>
+                        <p>הכנסות</p>
+                    </div>
+                    
+                    <div class="summary-card card-expense">
+                        <h3>₪15,200</h3>
+                        <p>הוצאות</p>
+                    </div>
+                    
+                    <div class="summary-card card-balance-negative">
+                        <h3>₪-2,400</h3>
+                        <p>גירעון</p>
+                    </div>
+                    
+                    <div class="summary-card card-debt">
+                        <h3>₪45,000</h3>
+                        <p>חובות</p>
+                    </div>
+                </div>
+
+                <div class="emergency-contact">
+                    <h4 style="margin-bottom: 15px; color: #e74c3c;">🚨 מצב חירום כלכלי</h4>
+                    <p><strong>ימים לגירעון:</strong> 8 ימים</p>
+                    <p><strong>יתרה בחשבון:</strong> ₪320</p>
+                    <p><strong>חובות מיידיים:</strong> ₪2,800</p>
+                </div>
+
+                <div style="margin-top: 25px;">
+                    <button class="btn btn-critical" onclick="callEmergency()" style="width: 100%; margin-bottom: 12px;">
+                        📞 חיוג חירום
+                    </button>
+                    <button class="btn btn-warning" onclick="generateLetter()" style="width: 100%; margin-bottom: 12px;">
+                        ✉️ מכתב לנושים
+                    </button>
+                    <button class="btn btn-success" onclick="findGemach()" style="width: 100%;">
+                        🆘 גמ"חי חירום
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('crisis')">🚨 מדריך חירום</div>
+            <div class="tab crisis" onclick="switchTab('debts')">💳 חובות</div>
+            <div class="tab" onclick="switchTab('gemach')">🤝 גמ"חים</div>
+            <div class="tab" onclick="switchTab('reports')">📊 דוחות</div>
+        </div>
+
+        <!-- מדריך חירום -->
+        <div id="crisis" class="tab-content active">
+            <div class="panel" style="border-top: 5px solid #e74c3c;">
+                <h3 style="color: #e74c3c; text-align: center; margin-bottom: 25px;">
+                    🚨 מדריך התמודדות עם משבר כלכלי
+                </h3>
+                
+                <div class="step step-urgent">
+                    <div class="step-number">1</div>
+                    <h4 style="color: #e74c3c; margin-bottom: 10px;">פעולות מיידיות - היום!</h4>
+                    <p><strong>התקשר למוקד חוב:</strong> 1-700-505-606</p>
+                    <p><strong>צור קשר עם כל הנושים</strong> ובקש דחיית תשלומים</p>
+                    <p><strong>בדוק זכאות לסיוע:</strong> רווחה, ביטוח לאומי</p>
+                    <button class="btn btn-critical" onclick="makeCall()">📞 התקשר עכשיו</button>
+                </div>
+
+                <div class="step step-urgent">
+                    <div class="step-number">2</div>
+                    <h4 style="color: #e74c3c; margin-bottom: 10px;">גיוס כספים דחוף</h4>
+                    <p><strong>גמ"חי חירום:</strong> עזר מציון, יד אליעזר</p>
+                    <p><strong>משפחה וחברים:</strong> בקש עזרה מיידית</p>
+                    <p><strong>מכירת רכוש:</strong> פריטים לא חיוניים</p>
+                    <button class="btn btn-warning" onclick="showGemachList()">🤝 רשימת גמ"חים</button>
+                </div>
+
+                <div class="step">
+                    <div class="step-number">3</div>
+                    <h4 style="margin-bottom: 10px;">הפחתת הוצאות מיידית</h4>
+                    <p><strong>מזון:</strong> רק מוצרי יסוד, קנייה בסיטונאות</p>
+                    <p><strong>חשמל:</strong> כיבוי מכשירים, חיסכון בחימום</p>
+                    <p><strong>ביגוד:</strong> רק הכרחי, גמ"חי ביגוד</p>
+                </div>
+
+                <div class="step">
+                    <div class="step-number">4</div>
+                    <h4 style="margin-bottom: 10px;">יעוץ מקצועי מיידי</h4>
+                    <p><strong>מסילה:</strong> 02-5372777 - ייעוץ כלכלי חרדי</p>
+                    <p><strong>פעמונים:</strong> 073-2385777 - הדרכה פיננסית</p>
+                    <p><strong>עורך דין:</strong> אם יש עיכולים או איומים</p>
+                    <button class="btn btn-success" onclick="contactAdvisor()">📞 יעוץ מיידי</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- חובות -->
+        <div id="debts" class="tab-content">
+            <div class="panel" style="border-top: 5px solid #e74c3c;">
+                <h3 style="color: #e74c3c; margin-bottom: 25px;">💳 חובות קריטיים</h3>
+                
+                <div style="background: #ffebee; border: 2px solid #e74c3c; border-radius: 10px; padding: 15px; margin-bottom: 15px;">
+                    <h4 style="color: #e74c3c;">🚨 עיכול בנק הפועלים</h4>
+                    <p>סכום: ₪25,000 | תשלום חודשי: ₪1,200</p>
+                    <p>מס' תיק: 123456 | מוצא לפועל: תל אביב</p>
+                    <button class="btn btn-critical">📞 צור קשר מיידי</button>
+                </div>
+
+                <div style="background: #ffebee; border: 2px solid #e74c3c; border-radius: 10px; padding: 15px; margin-bottom: 15px;">
+                    <h4 style="color: #e74c3c;">💳 כרטיס אשראי לאומי</h4>
+                    <p>סכום: ₪15,000 | תשלום מינימלי: ₪800</p>
+                    <p>חריגה: ₪5,000 | ריבית: 24%</p>
+                    <button class="btn btn-warning">📞 בקש הסדר</button>
+                </div>
+
+                <div class="emergency-contact">
+                    <h4>📞 מספרי חירום לחובות</h4>
+                    <p><strong>מוקד חוב:</strong> 1-700-505-606</p>
+                    <p><strong>בנק ישראל:</strong> *2001</p>
+                    <p><strong>מוצא לפועל:</strong> *6049</p>
+                    <p><strong>ייעוץ משפטי:</strong> 1-700-506-070</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- גמ"חים -->
+        <div id="gemach" class="tab-content">
+            <div class="panel" style="border-top: 5px solid #27ae60;">
+                <h3 style="color: #27ae60; margin-bottom: 25px;">🤝 גמ"חי חירום וסיוע</h3>
+                
+                <div style="background: #e8f5e8; border: 2px solid #27ae60; border-radius: 10px; padding: 20px; margin-bottom: 15px;">
+                    <h4 style="color: #27ae60;">🆘 גמ"ח עזר מציון</h4>
+                    <p><strong>מיקום:</strong> ירושלים</p>
+                    <p><strong>סכום:</strong> עד ₪50,000</p>
+                    <p><strong>טלפון:</strong> 02-5371234</p>
+                    <p><strong>שעות:</strong> א'-ה' 9:00-17:00</p>
+                    <button class="btn btn-success">📞 התקשר עכשיו</button>
+                </div>
+
+                <div style="background: #e8f5e8; border: 2px solid #27ae60; border-radius: 10px; padding: 20px; margin-bottom: 15px;">
+                    <h4 style="color: #27ae60;">🤝 גמ"ח יד אליעזר</h4>
+                    <p><strong>מיקום:</strong> בני ברק</p>
+                    <p><strong>סכום:</strong> הלוואות חירום</p>
+                    <p><strong>טלפון:</strong> 03-6138888</p>
+                    <p><strong>זמינות:</strong> 24/7</p>
+                    <button class="btn btn-success">📞 התקשר עכשיו</button>
+                </div>
+
+                <div style="background: #fff3e0; border: 2px solid #f39c12; border-radius: 10px; padding: 20px;">
+                    <h4 style="color: #f39c12;">🍞 גמ"ח לקט ישראל</h4>
+                    <p><strong>שירות:</strong> חבילות מזון</p>
+                    <p><strong>טלפון:</strong> 1-800-400-403</p>
+                    <p><strong>כיסוי:</strong> כל הארץ</p>
+                    <button class="btn btn-warning">📞 בקש עזרה</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- דוחות -->
+        <div id="reports" class="tab-content">
+            <div class="panel">
+                <h3 style="margin-bottom: 25px;">📊 ייצוא דוחות</h3>
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+                    <div style="text-align: center; padding: 20px; border: 2px solid #4a90e2; border-radius: 10px;">
+                        <h4 style="color: #4a90e2; margin-bottom: 15px;">📋 פעמונים</h4>
+                        <p>ייצוא לטופס פעמונים הרשמי</p>
+                        <button class="btn" onclick="exportToPaamonim()" style="width: 100%;">📊 ייצוא פעמונים</button>
+                    </div>
+                    
+                    <div style="text-align: center; padding: 20px; border: 2px solid #27ae60; border-radius: 10px;">
+                        <h4 style="color: #27ae60; margin-bottom: 15px;">🎯 מסילה</h4>
+                        <p>ייצוא לערכת זוזים של מסילה</p>
+                        <button class="btn btn-success" onclick="exportToMesilah()" style="width: 100%;">🎯 ייצוא מסילה</button>
+                    </div>
+                    
+                    <div style="text-align: center; padding: 20px; border: 2px solid #f39c12; border-radius: 10px;">
+                        <h4 style="color: #f39c12; margin-bottom: 15px;">📄 אקסל</h4>
+                        <p>קובץ Excel מפורט</p>
+                        <button class="btn btn-warning" onclick="exportToExcel()" style="width: 100%;">📄 ייצוא אקסל</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // פונקציות בסיסיות
+        function switchTab(tabName) {
+            // הסתרת כל התוכן
+            const contents = document.querySelectorAll('.tab-content');
+            contents.forEach(content => content.classList.remove('active'));
+            
+            // הסרת active מכל הטאבים
+            const tabs = document.querySelectorAll('.tab');
+            tabs.forEach(tab => tab.classList.remove('active'));
+            
+            // הצגת התוכן והטאב הנבחרים
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function callEmergency() {
+            alert('מתחבר למוקד חוב חירום: 1-700-505-606\n\nהכן את הפרטים הבאים:\n- מספר זהות\n- פרטי החובות\n- מצב כלכלי נוכחי');
+        }
+
+        function generateLetter() {
+            const letter = `
+מכתב דחוף לנושה
+
+תאריך: ${new Date().toLocaleDateString('he-IL')}
+
+נושא: בקשה דחופה להסדר תשלומים
+
+אני פונה אליכם בבקשה דחופה להסדר תשלומים.
+המשפחה שלי נמצאת במצב כלכלי קשה עם גירעון חודשי של 2,400 ש"ח.
+
+אבקש להסכים על:
+1. דחיית תשלומים ל-3 חודשים
+2. הפחתה בגובה התשלום החודשי
+3. הקפאת ריביות
+
+בכבוד רב,
+[השם שלך]
+[מספר טלפון]
+            `;
+            
+            navigator.clipboard.writeText(letter);
+            alert('המכתב הועתק ללוח. הדבק אותו במייל או הדפס אותו.');
+        }
+
+        function findGemach() {
+            alert('רשימת גמ"חי חירום:\n\n🆘 עזר מציון: 02-5371234\n🤝 יד אליעזר: 03-6138888\n🍞 לקט ישראל: 1-800-400-403\n\nהתקשר עכשיו!');
+        }
+
+        function exportToPaamonim() {
+            const data = `טופס פעמונים - דוח חירום כלכלי
+
+הכנסות חודשיות:
+- בעל: 4,500 ש"ח
+- אישה: 6,800 ש"ח
+- קצבאות

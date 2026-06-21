@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מערכת ניהול כלכלי חרדית - מלאה</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+
+        .hero-section {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .hero-section h1 { color: #2c3e50; font-size: 2.5em; margin-bottom: 20px; }
+
+        .research-section {
+            background: #e8f4fd;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 30px 0;
+            border: 2px solid #3498db;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .stat-number { font-size: 2.5em; font-weight: bold; color: #e74c3c; }
+
+        .form-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #4a90e2;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+        }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #34495e;
+        }
+
+        .input-group input, .input-group select, .input-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e3e6eb;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .alternative-option {
+            background: #e8f5e8;
+            border: 1px solid #27ae60;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .btn:hover { transform: translateY(-2px); }
+        .btn-success { background: linear-gradient(135deg, #27ae60, #229954); }
+        .btn-warning { background: linear-gradient(135deg, #f39c12, #e67e22); }
+
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .tab.active { background: #4a90e2; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .template-section {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            border-radius: 15px;
+            padding: 25px;
+            margin: 20px 0;
+        }
+
+        .template-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin: 15px 0;
+            border-left: 5px solid #f39c12;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .close {
+            color: #aaa;
+            float: left;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        @media (max-width: 768px) {
+            .form-grid, .stats-grid { grid-template-columns: 1fr; }
+            .tabs { flex-direction: column; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="offline-indicator">🔄 עובד ללא אינטרנט</div>
+    
+    <div class="container">
+        <!-- מבוא ושיווק -->
+        <div class="hero-section">
+            <h1>💰 מערכת ניהול כלכלי מתקדמת</h1>
+            <p style="font-size: 1.3em; color: #7f8c8d; margin-bottom: 30px;">
+                מותאם במיוחד למשפחות חרדיות - מבוסס על מחקר מעמיק
+            </p>
+            
+            <div class="research-section">
+                <h3 style="color: #2980b9; margin-bottom: 20px;">📊 למה חשוב לדעת בדיוק מה ההכנסות וההוצאות שלכם?</h3>
+                <p style="font-size: 1.1em; margin-bottom: 20px;">
+                    מחקרים מצביעים על כך שמשפחות חרדיות מתמודדות עם אתגרים כלכליים ייחודיים. 
+                    ניהול תקציב נכון יכול לחסוך לכם <strong style="color: #e74c3c;">אלפי שקלים בשנה</strong> ולמנוע משברים כלכליים.
+                </p>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number">44%</div>
+                        <p>מהחרדים מתחת לקו העוני</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">₪14,816</div>
+                        <p>הכנסה ממוצעת משק בית חרדי</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">351%</div>
+                        <p>יחס חובות להכנסה במקרים קשים</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">6.1</div>
+                        <p>ממוצע ילדים למשפחה חרדית</p>
+                    </div>
+                </div>
+
+                <div style="background: #ffebee; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h4 style="color: #e74c3c; margin-bottom: 15px;">🎯 מה תקבלו במערכת הזאת:</h4>
+                    <ul style="text-align: right; margin-right: 20px;">
+                        <li><strong>ניהול מדויק:</strong> מעקב אחר כל שקל - חיסכון של עד 20% מההוצאות</li>
+                        <li><strong>תבניות מוכנות:</strong> מכתבים לבנקים, בקשות להקלה בחובות, טפסים לגמ"חים</li>
+                        <li><strong>עבודה ללא אינטרנט:</strong> קובץ Excel פשוט לעדכון יומי</li>
+                        <li><strong>תמיכה קהילתית:</strong> רשימת גמ"חים וארגוני סיוע מותאמים</li>
+                        <li><strong>ייעוץ מותאם:</strong> המלצות ספציפיות לקהילה החרדית</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div style="margin-top: 30px;">
+                <button class="btn btn-success" onclick="downloadOfflineTemplate()" style="font-size: 1.2em; padding: 20px 40px;">
+                    📥 הורד קובץ Excel לעדכון ללא אינטרנט
+                </button>
+                <button class="btn btn-warning" onclick="openModal('templatesModal')" style="font-size: 1.2em; padding: 20px 40px;">
+                    📋 צפה בתבניות מוכנות
+                </button>
+            </div>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('data-entry')">📝 הזנת נתונים</div>
+            <div class="tab" onclick="switchTab('analysis')">📊 ניתוח</div>
+            <div class="tab" onclick="switchTab('templates')">📋 תבניות</div>
+            <div class="tab" onclick="switchTab('reports')">🖨️ דוחות</div>
+            <div class="tab" onclick="switchTab('help')">❓ עזרה</div>
+        </div>
+
+        <!-- הזנת נתונים -->
+        <div id="data-entry" class="tab-content active">
+            <div class="form-section">
+                <h2>📝 הזנת נתונים בסיסיים</h2>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>שם המשפחה (לדוחות):</label>
+                            <input type="text" id="familyName" placeholder="משפחת כהן">
+                        </div>
+
+                        <div class="input-group">
+                            <label>עיר מגורים:</label>
+                            <select id="city" onchange="updateCityData()">
+                                <option value="">בחר עיר</option>
+                                <option value="jerusalem">ירושלים</option>
+                                <option value="bnei-brak">בני ברק</option>
+                                <option value="beit-shemesh">בית שמש</option>
+                                <option value="modiin-illit">מודיעין עילית</option>
+                                <option value="beitar-illit">ביתר עילית</option>
+                                <option value="elad">אלעד</option>
+                                <option value="ashdod">אשדוד</option>
+                                <option value="netivot">נתיבות</option>
+                                <option value="other">אחר</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>מספר ילדים:</label>
+                            <input type="number" id="totalChildren" min="0" max="15" onchange="calculateChildAllowance()">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>הכנסה חודשית כוללת (נטו):</label>
+                            <input type="number" id="totalIncome" placeholder="כל ההכנסות יחד">
+                        </div>
+
+                        <div class="input-group">
+                            <label>הוצאות חודשיות כוללות:</label>
+                            <input type="number" id="totalExpenses" placeholder="כל ההוצאות יחד">
+                        </div>
+
+                        <div class="input-group">
+                            <label>סה"כ חובות:</label>
+                            <input type="number" id="totalDebts" placeholder="כל החובות">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #e8f4fd; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h4 style="color: #2980b9;">📊 תוצאות מיידיות:</h4>
+                    <div id="quickResults" style="font-size: 1.1em; margin-top: 15px;">
+                        <p><strong>יתרה חודשית:</strong> <span id="monthlyBalance">₪0</span></p>
+                        <p><strong>סטטוס פיננסי:</strong> <span id="financialStatus">הזן נתונים לחישוב</span></p>
+                        <p><strong>המלצה:</strong> <span id="recommendation">הזן נתונים לקבלת המלצה</span></p>
+                    </div>
+                </div>
+
+                <button class="btn btn-success" onclick="calculateBasicAnalysis()" style="width: 100%; font-size: 1.2em; padding: 20px;">
+                    🔍 חשב ניתוח בסיסי
+                </button>
+            </div>
+
+            <!-- הזנה מפורטת -->
+            <div class="form-section">
+                <h2>📋 הזנה מפורטת (אופציונלי)</h2>
+                
+                <h3>💰 פירוט הכנסות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>משכורת האב:</label>
+                            <input type="number" id="fatherSalary">
+                        </div>
+                        <div class="input-group">
+                            <label>משכורת האם:</label>
+                            <input type="number" id="motherSalary">
+                        </div>
+                        <div class="input-group">
+                            <label>קצבאות ילדים:</label>
+                            <input type="number" id="childAllowance" readonly style="background: #f8f9fa;">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>מלגת אברך:</label>
+                            <input type="number" id="kollel" placeholder="עד 1,040 ש״ח">
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות נוספות:</label>
+                            <input type="number" id="otherIncome">
+                        </div>
+                        <div class="input-group">
+                            <label>תמיכה ממשפחה:</label>
+                            <input type="number" id="familySupport">
+                        </div>
+                    </div>
+                </div>
+
+                <h3>📝 פירוט הוצאות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>🏠 דיור (שכירות/משכנתא):</label>
+                            <input type="number" id="housing">
+                        </div>
+                        <div class="input-group">
+                            <label>🛒 מזון וקניות:</label>
+                            <input type="number" id="food">
+                        </div>
+                        <div class="input-group">
+                            <label>📚 חינוך ולימודים:</label>
+                            <input type="number" id="education">
+                        </div>
+                        <div class="input-group">
+                            <label>❤️ בריאות:</label>
+                            <input type="number" id="health">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>🚌 תחבורה:</label>
+                            <input type="number" id="transport">
+                        </div>
+                        <div class="input-group">
+                            <label>⚡ חשמל ומים:</label>
+                            <input type="number" id="utilities">
+                        </div>
+                        <div class="input-group">
+                            <label>👕 ביגוד:</label>
+                            <input type="number" id="clothing">
+                        </div>
+                        <div class="input-group">
+                            <label>🎗️ צדקה ותרומות:</label>
+                            <input type="number" id="charity">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ניתוח -->
+        <div id="analysis" class="tab-content">
+            <div class="form-section">
+                <h2>📊 ניתוח תקציבי מתקדם</h2>
+                
+                <div id="analysisResults">
+                    <div style="background: #f8f9fa; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                        <h3>📈 סיכום כלכלי</h3>
+                        <div id="summaryChart" style="margin: 20px 0;">
+                            <!-- תוצגנה כאן תוצאות הניתוח -->
+                            <p>הזן נתונים בטאב "הזנת נתונים" כדי לראות ניתוח מפורט</p>
+                        </div>
+                    </div>
+
+                    <div style="background: #e8f5e8; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                        <h3>💡 המלצות מותאמות</h3>
+                        <div id="recommendations">
+                            <p>המלצות יופיעו כאן לאחר הזנת הנתונים</p>
+                        </div>
+                    </div>
+
+                    <div style="background: #ffebee; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                        <h3>⚠️ אזהרות ועצות</h3>
+                        <div id="warnings">
+                            <p>אזהרות יופיעו כאן במידת הצורך</p>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-success" onclick="generateDetailedAnalysis()" style="width: 100%; font-size: 1.2em;">
+                    🔍 יצר ניתוח מפורט
+                </button>
+            </div>
+        </div>
+
+        <!-- תבניות -->
+        <div id="templates" class="tab-content">
+            <div class="template-section">
+                <h2>📋 תבניות מוכנות למשפחות חרדיות</h2>
+                
+                <div class="template-card">
+                    <h4>📧 מכתב לבנק לבקשת הורדת ריבית</h4>
+                    <p><strong>מתי להשתמש:</strong> כאשר ריבית המשכנתא או ההלוואה גבוהה</p>
+                    <button class="btn" onclick="generateTemplate('bank-interest')">📄 הכן מכתב</button>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <strong>טיפ:</strong> הכי טוב לפנות לבנק אחרי 6-12 חודשים של תשלומים סדירים
+                    </div>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 בקשה להקלה בחובות</h4>
+                    <p><strong>מתי להשתמש:</strong> במצב של קושי כלכלי ובעיות בתשלומים</p>
+                    <button class="btn" onclick="generateTemplate('debt-relief')">📄 הכן בקשה</button>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <strong>טיפ:</strong> חשוב לפנות לפני הפסקת התשלומים
+                    </div>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 פנייה לגמ"ח להלוואה</h4>
+                    <p><strong>מתי להשתמש:</strong> צורך בהלוואה ללא ריבית מהקהילה</p>
+                    <button class="btn" onclick="generateTemplate('gemach-request')">📄 הכן פנייה</button>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <strong>טיפ:</strong> כדאי לפנות למספר גמ"חים במקביל
+                    </div>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 בקשה לסיוע מהרווחה</h4>
+                    <p><strong>מתי להשתמש:</strong> במצב של מצוקה כלכלית חמורה</p>
+                    <button class="btn" onclick="generateTemplate('welfare-request')">📄 הכן בקשה</button>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <strong>טיפ:</strong> הכן כל המסמכים הנדרשים מראש
+                    </div>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 בקשה לדחיית תשלומים</h4>
+                    <p><strong>מתי להשתמש:</strong> כאשר יש בעיה זמנית בתשלומים</p>
+                    <button class="btn" onclick="generateTemplate('payment-delay')">📄 הכן בקשה</button>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 מכתב למוצא לפועל</h4>
+                    <p><strong>מתי להשתמש:</strong> במקרה של עיכול או איום על עיכול</p>
+                    <button class="btn btn-warning" onclick="generateTemplate('bailiff-letter')">📄 הכן מכתב דחוף</button>
+                    <div style="margin-top: 10px; font-size: 14px; color: #e74c3c;">
+                        <strong>חשוב:</strong> פנו גם לייעוץ משפטי חינם
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- דוחות -->
+        <div id="reports" class="tab-content">
+            <div class="form-section">
+                <h2>🖨️ דוחות ויצוא נתונים</h2>
+                
+                <div class="form-grid">
+                    <div class="template-card">
+                        <h4>📊 דוח תקציב מפורט</h4>
+                        <p>דוח Excel מלא עם כל הנתונים והניתוחים</p>
+                        <button class="btn btn-success" onclick="exportDetailedReport()">📄 יצר דוח</button>
+                    </div>
+
+                    <div class="template-card">
+                        <h4>📋 דוח לפעמונים</h4>
+                        <p>פורמט המותאם לארגון פעמונים</p>
+                        <button class="btn" onclick="exportToPaamonim()">📄 ייצא לפעמונים</button>
+                    </div>
+
+                    <div class="template-card">
+                        <h4>🎯 דוח למסילה</h4>
+                        <p>פורמט המותאם לערכת "זוזים" של מסילה</p>
+                        <button class="btn" onclick="exportToMesilah()">📄 ייצא למסילה</button>
+                    </div>
+
+                    <div class="template-card">
+                        <h4>💰 דוח חובות</h4>
+                        <p>סיכום מפורט של כל החובות והתשלומים</p>
+                        <button class="btn btn-warning" onclick="exportDebtReport()">📄 דוח חובות</button>
+                    </div>
+
+                    <div class="template-card">
+                        <h4>📈 דוח השוואתי</h4>
+                        <p>השוואה למשפחות דומות בקהילה</p>
+                        <button class="btn" onclick="exportComparison()">📄 דוח השוואה</button>
+                    </div>
+
+                    <div class="template-card">
+                        <h4>🖨️ דוח להדפסה</h4>
+                        <p>דוח מעוצב להדפסה ושמירה</p>
+                        <button class="btn" onclick="printReport()">🖨️ הדפס</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- עזרה -->
+        <div id="help" class="tab-content">
+            <div class="form-section">
+                <h2>❓ עזרה ותמיכה</h2>
+                
+                <div style="background: #e8f4fd; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h3>📞 מספרי טלפון חשובים</h3>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; margin-top: 15px;">
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <h4 style="color: #27ae60;">🎯 מסילה</h4>
+                            <p><strong>02-5372777</strong></p>
+                            <p>ייעוץ כלכלי חרדי</p>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <h4 style="color: #3498db;">📊 פעמונים</h4>
+                            <p><strong>073-2385777</strong></p>
+                            <p>הדרכה פיננסית</p>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <h4 style="color: #e74c3c;">🚨 מוקד חוב</h4>
+                            <p><strong>1-700-505-606</strong></p>
+                            <p>ייעוץ חירום</p>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <h4 style="color: #f39c12;">🏛️ בנק ישראל</h4>
+                            <p><strong>*2001</strong></p>
+                            <p>תלונות צרכנות</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #e8f5e8; border-radius: 10px; padding: 20px; margin: 20

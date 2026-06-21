@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מערכת ניהול תקציב מתקדמת - משפחה חרדית</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #4a90e2 0%, #357abd 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .form-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #4a90e2;
+        }
+
+        .form-section h2 {
+            color: #2c3e50;
+            margin-bottom: 25px;
+            border-bottom: 3px solid #4a90e2;
+            padding-bottom: 10px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #34495e;
+        }
+
+        .input-group input, .input-group select, .input-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e3e6eb;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: #4a90e2;
+            box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+        }
+
+        .alternative-option {
+            background: #e8f5e8;
+            border: 1px solid #27ae60;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .alternative-option h4 {
+            color: #27ae60;
+            margin-bottom: 8px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(74, 144, 226, 0.4);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #27ae60, #229954);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+        }
+
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .summary-table th, .summary-table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .summary-table th {
+            background: #4a90e2;
+            color: white;
+        }
+
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .tab.active {
+            background: #4a90e2;
+            color: white;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        @media (max-width: 768px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="offline-indicator">🔄 עובד ללא אינטרנט</div>
+    
+    <div class="container">
+        <div class="header">
+            <h1>📊 מערכת ניהול תקציב מתקדמת</h1>
+            <p>מותאם במיוחד למשפחות חרדיות - מבוסס על מחקר מעמיק</p>
+            <div style="margin-top: 20px;">
+                <button class="btn btn-success" onclick="generateExcel()">📄 יצירת קובץ Excel מפורט</button>
+                <button class="btn btn-warning" onclick="exportData()">📊 ייצוא נתונים</button>
+                <input type="file" id="importFile" accept=".xlsx,.csv" style="display: none;" onchange="importData()">
+                <button class="btn" onclick="document.getElementById('importFile').click()">📂 ייבוא קובץ</button>
+            </div>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('family-profile')">👨‍👩‍👧‍👦 פרופיל משפחה</div>
+            <div class="tab" onclick="switchTab('income')">💰 הכנסות</div>
+            <div class="tab" onclick="switchTab('expenses')">📝 הוצאות</div>
+            <div class="tab" onclick="switchTab('analysis')">📊 ניתוח</div>
+            <div class="tab" onclick="switchTab('reports')">📋 דוחות</div>
+        </div>
+
+        <!-- פרופיל משפחה -->
+        <div id="family-profile" class="tab-content active">
+            <div class="form-section">
+                <h2>👨‍👩‍👧‍👦 פרופיל משפחה מפורט</h2>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>עיר מגורים:</label>
+                            <select id="city" onchange="updateCityData()">
+                                <option value="">בחר עיר</option>
+                                <option value="jerusalem">ירושלים</option>
+                                <option value="bnei-brak">בני ברק</option>
+                                <option value="beit-shemesh">בית שמש</option>
+                                <option value="modiin-illit">מודיעין עילית</option>
+                                <option value="beitar-illit">ביתר עילית</option>
+                                <option value="elad">אלעד</option>
+                                <option value="ashdod">אשדוד</option>
+                                <option value="netivot">נתיבות</option>
+                                <option value="other">אחר</option>
+                            </select>
+                            <div class="alternative-option">
+                                <h4>💡 חלופות חסכוניות:</h4>
+                                <p>ערים פריפריה עם אוכלוסייה חרדית: נתיבות, אופקים, עפולה</p>
+                            </div>
+                        </div>
+
+                        <div class="input-group">
+                            <label>שכונה/רובע:</label>
+                            <select id="neighborhood">
+                                <option value="">בחר שכונה</option>
+                                <!-- יתמלא דינמית לפי העיר -->
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>מספר ילדים כולל:</label>
+                            <input type="number" id="totalChildren" min="0" max="15" onchange="updateChildrenDetails()">
+                        </div>
+
+                        <div id="childrenDetails" style="display: none;">
+                            <div class="input-group">
+                                <label>גילאי הילדים (הזן גילאים מופרדים בפסיק):</label>
+                                <input type="text" id="childrenAges" placeholder="למשל: 2,4,6,8,10">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>זרם דתי:</label>
+                            <select id="religiousStream">
+                                <option value="lithuanian">ליטאי</option>
+                                <option value="hasidic">חסידי</option>
+                                <option value="sephardic">ספרדי חרדי</option>
+                                <option value="chabad">חב"ד</option>
+                                <option value="dati-leumi">דתי לאומי</option>
+                                <option value="other">אחר</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>סוג דיור:</label>
+                            <select id="housingType" onchange="updateHousingCosts()">
+                                <option value="rent">שכירות</option>
+                                <option value="mortgage">משכנתא</option>
+                                <option value="owned">דירה בבעלות</option>
+                                <option value="family">גר אצל משפחה</option>
+                                <option value="yeshiva">דיור ישיבה</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>גודל הדירה:</label>
+                            <select id="apartmentSize">
+                                <option value="2">2 חדרים</option>
+                                <option value="3">3 חדרים</option>
+                                <option value="4">4 חדרים</option>
+                                <option value="5">5 חדרים</option>
+                                <option value="6">6+ חדרים</option>
+                                <option value="house">בית פרטי</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>מצב משפחתי מפורט:</label>
+                            <select id="familyStatus">
+                                <option value="young-couple">זוג צעיר (נשוי עד 5 שנים)</option>
+                                <option value="established">משפחה מבוססת</option>
+                                <option value="large-family">משפחה ברוכת ילדים (5+)</option>
+                                <option value="single-parent">הורה יחיד/ה</option>
+                                <option value="elderly">זוג מבוגר</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- פרטי הורים -->
+            <div class="form-section">
+                <h2>👨‍👩 פרטי הורים</h2>
+                <div class="form-grid">
+                    <div>
+                        <h3>👨 פרטי האב</h3>
+                        <div class="input-group">
+                            <label>עיסוק:</label>
+                            <select id="fatherOccupation" onchange="updateFatherSalaryRange()">
+                                <option value="">בחר עיסוק</option>
+                                <option value="kollel">אברך בכולל</option>
+                                <option value="student">סטודנט</option>
+                                <option value="teacher">מורה/רבי</option>
+                                <option value="office">עובד משרד</option>
+                                <option value="tech">הייטק/טכנולוגיה</option>
+                                <option value="sales">מכירות</option>
+                                <option value="crafts">בעל מלאכה</option>
+                                <option value="security">ביטחון</option>
+                                <option value="driver">נהג</option>
+                                <option value="freelance">עצמאי</option>
+                                <option value="unemployed">מחפש עבודה</option>
+                                <option value="other">אחר</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>השכלה:</label>
+                            <select id="fatherEducation">
+                                <option value="yeshiva">ישיבה בלבד</option>
+                                <option value="high-school">תיכון</option>
+                                <option value="professional">הכשרה מקצועית</option>
+                                <option value="college">מכללה</option>
+                                <option value="university">אוניברסיטה</option>
+                                <option value="advanced">תואר מתקדם</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>שעות עבודה שבועיות:</label>
+                            <input type="number" id="fatherWorkHours" min="0" max="80">
+                        </div>
+
+                        <div id="fatherSalaryRange" style="display: none;">
+                            <div class="alternative-option">
+                                <h4>💰 טווח שכר צפוי לעיסוק זה:</h4>
+                                <p id="fatherSalaryText"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3>👩 פרטי האם</h3>
+                        <div class="input-group">
+                            <label>עיסוק:</label>
+                            <select id="motherOccupation" onchange="updateMotherSalaryRange()">
+                                <option value="">בחר עיסוק</option>
+                                <option value="homemaker">עקרת בית</option>
+                                <option value="teacher">מורה/גננת</option>
+                                <option value="secretary">מזכירה</option>
+                                <option value="nurse">אחות</option>
+                                <option value="social-worker">עובדת סוציאלית</option>
+                                <option value="office">עובדת משרד</option>
+                                <option value="sales">מכירות</option>
+                                <option value="childcare">טיפול בילדים</option>
+                                <option value="freelance">עצמאית</option>
+                                <option value="student">סטודנטית</option>
+                                <option value="part-time">עבודה חלקית</option>
+                                <option value="other">אחר</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>השכלה:</label>
+                            <select id="motherEducation">
+                                <option value="seminary">סמינר</option>
+                                <option value="high-school">תיכון</option>
+                                <option value="professional">הכשרה מקצועית</option>
+                                <option value="college">מכללה</option>
+                                <option value="university">אוניברסיטה</option>
+                                <option value="advanced">תואר מתקדם</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>שעות עבודה שבועיות:</label>
+                            <input type="number" id="motherWorkHours" min="0" max="60">
+                        </div>
+
+                        <div id="motherSalaryRange" style="display: none;">
+                            <div class="alternative-option">
+                                <h4>💰 טווח שכר צפוי לעיסוק זה:</h4>
+                                <p id="motherSalaryText"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- הכנסות -->
+        <div id="income" class="tab-content">
+            <div class="form-section">
+                <h2>💰 הכנסות משפחתיות מפורטות</h2>
+                
+                <!-- הכנסות עבודה -->
+                <h3>💼 הכנסות מעבודה</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>משכורת האב (ברוטו):</label>
+                            <input type="number" id="fatherSalaryGross" oninput="calculateNetSalary('father')">
+                        </div>
+                        <div class="input-group">
+                            <label>משכורת האב (נטו):</label>
+                            <input type="number" id="fatherSalaryNet" readonly>
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות נוספות של האב:</label>
+                            <input type="number" id="fatherAdditionalIncome" placeholder="שעות פרטיות, פרילאנס">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>משכורת האם (ברוטו):</label>
+                            <input type="number" id="motherSalaryGross" oninput="calculateNetSalary('mother')">
+                        </div>
+                        <div class="input-group">
+                            <label>משכורת האם (נטו):</label>
+                            <input type="number" id="motherSalaryNet" readonly>
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות נוספות של האם:</label>
+                            <input type="number" id="motherAdditionalIncome" placeholder="עבודות מזדמנות">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- קצבאות ותמיכות -->
+                <h3>🏛️ קצבאות ותמיכות ממשלתיות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>קצבאות ילדים:</label>
+                            <input type="number" id="childAllowance" readonly>
+                            <small>מחושב אוטומטית לפי מספר הילדים</small>
+                        </div>
+                        <div class="input-group">
+                            <label>מלגת קיום אברך:</label>
+                            <input type="number" id="kollel-stipend" placeholder="עד 1,040 ש״ח">
+                        </div>
+                        <div class="input-group">
+                            <label>דמי אבטלה:</label>
+                            <input type="number" id="unemploymentBenefit">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>הבטחת הכנסה:</label>
+                            <input type="number" id="incomeSupport">
+                        </div>
+                        <div class="input-group">
+                            <label>מעונות מסובסדים (חיסכון):</label>
+                            <input type="number" id="subsidizedDaycare">
+                        </div>
+                        <div class="input-group">
+                            <label>סיוע בדיור:</label>
+                            <input type="number" id="housingAssistance">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- הכנסות נוספות -->
+                <h3>💝 הכנסות נוספות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>תמיכה ממשפחה:</label>
+                            <input type="number" id="familySupport">
+                        </div>
+                        <div class="input-group">
+                            <label>תרומות:</label>
+                            <input type="number" id="donations">
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות מהשקעות:</label>
+                            <input type="number" id="investments">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>גמ״חים:</label>
+                            <input type="number" id="gemachSupport">
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות מזדמנות:</label>
+                            <input type="number" id="occasionalIncome">
+                        </div>
+                        <div class="input-group">
+                            <label>אחר:</label>
+                            <input type="number" id="otherIncome">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alternative-option">
+                    <h4>💡 רעיונות להגדלת הכנסות:</h4>
+                    <ul>
+                        <li>שעות פרטיות או שיעורים</li>
+                        <li>מכירת מוצרים בבית</li>
+                        <li>עבודות גרפיקה או כתיבה</li>
+                        <li>הקמת עסק קטן מהבית</li>
+                        <li>מתן שירותים לקהילה</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- הוצאות -->
+        <div id="expenses" class="tab-content">
+            <div class="form-section">
+                <h2>📝 הוצאות מפורטות לפי קטגוריות</h2>
+                
+                <!-- דיור -->
+                <h3>🏠 דיור ומגורים</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>שכר דירה/משכנתא:</label>
+                            <input type="number" id="rentMortgage">
+                        </div>
+                        <div class="input-group">
+                            <label>ארנונה:</label>
+                            <input type="number" id="municipalTax">
+                        </div>
+                        <div class="input-group">
+                            <label>ועד בית:</label>
+                            <input type="number" id="houseFee">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>ביטוח דירה:</label>
+                            <input type="number" id="homeInsurance">
+                        </div>
+                        <div class="input-group">
+                            <label>תחזוקה ותיקונים:</label>
+                            <input type="number" id="maintenance">
+                        </div>
+                        <div class="input-group">
+                            <label>ריהוט וציוד בית:</label>
+                            <input type="number" id="furniture">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="alternative-option">
+                    <h4>💡 דרכים לחסוך בדיור:</h4>
+                    <ul>
+                        <li>שיתוף דירה עם משפחה נוספת</li>
+                        <li>מעבר לשכונה זולה יותר</li>
+                        <li>ביקוש להפחתת ארנונה</li>
+                        <li>רכישת ריהוט יד שנייה</li>
+                    </ul>
+                </div>
+
+                <!-- מזון -->
+                <h3>🛒 מזון וקניות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>קניות שבועיות (סופרמרקט):</label>
+                            <input type="number" id="groceries">
+                        </div>
+                        <div class="input-group">
+                            <label>לחם ומוצרי חלב יומיים:</label>
+                            <input type="number" id="dailyFood">
+                        </div>
+                        <div class="input-group">
+                            <label>בשר ועוף:</label>
+                            <input type="number" id="meat">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>פירות וירקות:</label>
+                            <input type="number" id="produce">
+                        </div>
+                        <div class="input-group">
+                            <label>חטיפים ומתוקים:</label>
+                            <input type="number" id="snacks">
+                        </div>
+                        <div class="input-group">
+                            <label>אכילה בחוץ:</label>
+                            <input type="number" id="dining">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alternative-option">
+                    <h4>💡 דרכים לחסוך במזון:</h4>
+                    <ul>
+                        <li>קנייה בסיטונאות או קבוצות רכישה</li>
+                        <li>בישול בכמויות גדולות והקפאה</li>
+                        <li>קנייה במפעל העמק או שווקים</li>
+                        <li>הכנת לחם ומאפים בבית</li>
+                        <li>גידול ירקות בבית</li>
+                    </ul>
+                </div>
+
+                <!-- חינוך -->
+                <h3>📚 חינוך ולימודים</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>שכר לימוד (כל הילדים):</label>
+                            <input type="number" id="tuition">
+                        </div>
+                        <div class="input-group">
+                            <label>צהרונים ופעילויות:</label>
+                            <input type="number" id="afterSchool">
+                        </div>
+                        <div class="input-group">
+                            <label>ספרים וחומרי לימוד:</label>
+                            <input type="number" id="books">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="input-group">
+                            <label>תחבורה לבית ספר:</label>
+                            <input type="number" id="schoolTransport">
+                        </div>
+                        <div class="input-group">
+                            <label>שיעורים פרטיים:</label>
+                            <input type="number" id="privateLessons">
+                        </div>
+                        <div class="input-group">
+                            <label>פעילויות וחוגים:</label>
+                            <input type="number" id="activities">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- שאר הקטגוריות יתווספו כאן -->
+                <!-- כולל: בריאות, תחבורה, ביגוד, תקשורת, דתי, צדקה, וכו' -->
+                
+                <button class="btn btn-success" onclick="addExpenseCategory()" style="margin-top: 20px;">
+                    ➕ הוסף קטגוריית הוצאה חדשה
+                </button>
+            </div>
+        </div>
+
+        <!-- ניתוח -->
+        <div id="analysis" class="tab-content">
+            <div class="form-section">
+                <h2>📊 ניתוח תקציבי מתקדם</h2>
+                
+                <div id="analysisResults">
+                    <!-- התוצאות יוצגו כאן דינמית -->
+                    <div class="summary-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>קטגוריה</th>
+                                    <th>הוצאה חודשית</th>
+                                    <th>% מההכנסה

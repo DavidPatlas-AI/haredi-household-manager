@@ -1,0 +1,15 @@
+{
+  "python.defaultInterpreterPath": "python",
+  "python.analysis.extraPaths": [
+    ".",
+    "./src",
+    "./backups/versions/organized_project/development"
+  ],
+  "python.analysis.autoImportCompletions": true,
+  "python.analysis.typeCheckingMode": "basic",
+  "python.analysis.diagnosticMode": "workspace",
+  "python.analysis.autoSearchPaths": true,
+  "python.analysis.stubPath": "./typings",
+  "python.analysis.venvPath": ".",
+  "python.analysis.venv": ".venv"
+} 

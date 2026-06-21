@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FINANCA - מערכת ניהול תקציב מתקדמת למשפחה חרדית</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #4a90e2 0%, #357abd 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .financa-header {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .financa-logo {
+            display: flex;
+            align-items: center;
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+
+        .financa-logo::before {
+            content: "📊";
+            margin-left: 10px;
+            font-size: 1.2em;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .date-selector {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* מצב קריטי - התראות אדומות */
+        .crisis-mode {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%) !important;
+            color: white !important;
+            animation: urgentFlash 2s infinite;
+        }
+
+        @keyframes urgentFlash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        .crisis-banner {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 1.3em;
+            font-weight: bold;
+            box-shadow: 0 10px 30px rgba(231, 76, 60, 0.4);
+            animation: criticalPulse 1.5s infinite;
+            border: 3px solid #ff4757;
+        }
+
+        @keyframes criticalPulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+            70% { transform: scale(1.02); box-shadow: 0 0 0 20px rgba(231, 76, 60, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+        }
+
+        /* דשבורד ראשי */
+        .dashboard {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .main-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .summary-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .summary-card {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .summary-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(74, 144, 226, 0.4);
+        }
+
+        .summary-card h3 {
+            font-size: 2em;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        .summary-card p {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        .card-critical {
+            background: linear-gradient(135deg, #e74c3c, #c0392b) !important;
+            animation: urgentShake 1s infinite;
+        }
+
+        @keyframes urgentShake {
+            0%, 100% { transform: translateY(0); }
+            25% { transform: translateY(-2px); }
+            75% { transform: translateY(2px); }
+        }
+
+        .card-warning {
+            background: linear-gradient(135deg, #f39c12, #e67e22) !important;
+        }
+
+        .card-success {
+            background: linear-gradient(135deg, #27ae60, #229954) !important;
+        }
+
+        /* גרפים */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .chart-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #4a90e2;
+        }
+
+        .chart-header::before {
+            content: "⚠️";
+            font-size: 1.5em;
+            margin-left: 10px;
+            color: #f39c12;
+        }
+
+        .chart-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        .progress-bars {
+            margin: 20px 0;
+        }
+
+        .progress-item {
+            margin-bottom: 15px;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .progress-bar {
+            background: #ecf0f1;
+            border-radius: 10px;
+            height: 8px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.3s ease;
+        }
+
+        .progress-normal { background: #4a90e2; }
+        .progress-warning { background: #f39c12; }
+        .progress-critical { 
+            background: #e74c3c; 
+            animation: progressPulse 1s infinite;
+        }
+
+        @keyframes progressPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* טבלת הכנסות והוצאות */
+        .finance-table {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .table-header {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            padding: 15px;
+            border-radius: 10px 10px 0 0;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .table-row {
+            display: grid;
+            grid-template-columns: 2fr repeat(12, 1fr);
+            border-bottom: 1px solid #ecf0f1;
+            min-height: 40px;
+            align-items: center;
+        }
+
+        .table-row:nth-child(even) {
+            background: #f8f9fa;
+        }
+
+        .table-cell {
+            padding: 10px;
+            text-align: center;
+            border-left: 1px solid #ecf0f1;
+        }
+
+        .table-cell:first-child {
+            text-align: right;
+            font-weight: 500;
+            color: #2c3e50;
+        }
+
+        .table-cell input {
+            width: 100%;
+            border: none;
+            background: transparent;
+            text-align: center;
+            padding: 5px;
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+
+        .table-cell input:focus {
+            background: #e3f2fd;
+            outline: 2px solid #4a90e2;
+        }
+
+        .income-section {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+        }
+
+        .expense-section {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+            color: white;
+        }
+
+        .debt-section {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+        }
+
+        .total-row {
+            background: #2c3e50;
+            color: white;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+
+        /* ניהול חובות */
+        .debt-manager {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #e74c3c;
+        }
+
+        .debt-alerts {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .debt-item {
+            background: #ffebee;
+            border: 2px solid #e74c3c;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 10px;
+            position: relative;
+        }
+
+        .debt-critical {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            animation: debtFlash 1.5s infinite;
+        }
+
+        @keyframes debtFlash {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        /* מדריך פתרונות */
+        .solutions-guide {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #27ae60;
+        }
+
+        .step-guide {
+            margin: 20px 0;
+        }
+
+        .step {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 10px;
+            position: relative;
+            padding-right: 50px;
+        }
+
+        .step-number {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #4a90e2;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .step-urgent .step-number {
+            background: #e74c3c;
+            animation: stepPulse 1s infinite;
+        }
+
+        @keyframes stepPulse {
+            0%, 100% { transform: translateY(-50%) scale(1); }
+            50% { transform: translateY(-50%) scale(1.1); }
+        }
+
+        /* גמ"חים וארגוני עזרה */
+        .gemach-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .gemach-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            border-left: 5px solid #9b59b6;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .gemach-card:hover {
+            transform: translateY(-3px);
+        }
+
+        .gemach-urgent {
+            border-left-color: #e74c3c;
+            background: linear-gradient(135deg, #ffebee, #ffffff);
+        }
+
+        .contact-info {
+            background: #e3f2fd;
+            border: 1px solid #2196f3;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+
+        .emergency-contact {
+            background: #ffebee;
+            border: 2px solid #e74c3c;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+
+        /* כפתורים */
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(74, 144, 226, 0.4);
+        }
+
+        .btn-critical {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            animation: btnUrgent 1.5s infinite;
+        }
+
+        @keyframes btnUrgent {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #27ae60, #229954);
+        }
+
+        /* טאבים */
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            border-bottom: 3px solid transparent;
+        }
+
+        .tab.active {
+            background: #4a90e2;
+            color: white;
+            border-bottom-color: #357abd;
+        }
+
+        .tab.crisis {
+            background: #e74c3c;
+            color: white;
+            animation: tabAlert 2s infinite;
+        }
+
+        @keyframes tabAlert {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* רספונסיביות */
+        @media (max-width: 1200px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .summary-cards {
+                grid-template-columns: 1fr;
+            }
+            .gemach-grid {
+                grid-template-columns: 1fr;
+            }
+            .table-row {
+                grid-template-columns: 1fr;
+                text-align: right;
+            }
+        }
+
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        /* אנימציות מיוחדות */
+        .urgent-alert {
+            animation: urgentBounce 0.6s infinite alternate;
+        }
+
+        @keyframes urgentBounce {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-5px); }
+        }
+
+        .financial-meter {
+            position: relative;
+            width: 200px;
+            height: 100px;
+            margin: 20px auto;
+        }
+
+        .meter-arc {
+            stroke-width: 8;
+            fill: none;
+            stroke: #ecf0f1;
+        }
+
+        .meter-progress {
+            stroke-width: 8;
+            fill: none;
+            stroke: #4a90e2;
+            stroke-linecap: round;
+            transition: stroke-dasharray 0.5s ease;
+        }
+
+        .meter-critical {
+            stroke: #e74c3c;
+            animation: meterPulse 1s infinite;
+        }
+
+        @keyframes meterPulse {
+            0%, 100% { stroke-width: 8; }
+            50% { stroke-width: 10; }
+        }
+    </style>
+</head>
+<body>
+    <div class="offline-indicator">🔄 עובד ללא אינטרנט</div>
+    
+    <!-- כותרת FINANCA -->
+    <div class="financa-header">
+        <div class="financa-logo">
+            FINANCA
+            <div style="font-size: 0.6em; margin-right: 10px;">מערכת ניהול כלכלי חרדית</div>
+        </div>
+        <div class="header-controls">
+            <select class="date-selector" id="monthSelector">
+                <option value="01">ינואר 2024</option>
+                <option value="02">פברואר 2024</option>
+                <option value="03">מרץ 2024</option>
+                <option value="04">אפריל 2024</option>
+                <option value="05">מאי 2024</option>
+                <option value="06">יוני 2024</option>
+                <option value="07">יולי 2024</option>
+                <option value="08">אוגוסט 2024</option>
+                <option value="09">ספטמבר 2024</option>
+                <option value="10">אוקטובר 2024</option>
+                <option value="11">נובמבר 2024</option>
+                <option value="12" selected>דצמבר 2024</option>
+            </select>
+            <button class="btn" onclick="exportToExcel()">📊 ייצוא</button>
+            <button class="btn btn-success" onclick="openFinancaApp()">📱 אפליקציה</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- התראת משבר -->
+        <div id="crisisAlert" class="crisis-banner" style="display: none;">
+            🚨 זוהה מצב משבר כלכלי! נדרשת פעולה מיידית - יתרה שלילית או חובות קריטיים
+        </div>
+
+        <!-- דשבורד ראשי -->
+        <div class="dashboard">
+            <div class="main-panel">
+                <h2 style="margin-bottom: 20px; color: #2c3e50; border-bottom: 3px solid #4a90e2; padding-bottom: 10px;">
+                    📊 דוח מצב משפחתי חודשי
+                </h2>
+                
+                <!-- מד פיננסי -->
+                <div class="financial-meter">
+                    <svg width="200" height="100">
+                        <path class="meter-arc" d="M 20 80 A 80 80 0 0 1 180 80" />
+                        <path class="meter-progress" id="financialMeter" d="M 20 80 A 80 80 0 0 1 180 80" stroke-dasharray="0 251" />
+                        <text x="100" y="70" text-anchor="middle" style="font-size: 14px; font-weight: bold;" id="meterText">בטוח</text>
+                    </svg>
+                </div>
+
+                <!-- גרפי התקדמות -->
+                <div class="progress-bars">
+                    <div class="progress-item">
+                        <div class="progress-label">
+                            <span>🏠 דיור ושכירות</span>
+                            <span id="housingPercent">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-normal" id="housingProgress" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="progress-item">
+                        <div class="progress-label">
+                            <span>🛒 מזון וצרכים</span>
+                            <span id="foodPercent">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-normal" id="foodProgress" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div class="progress-item">
+                        <div class="progress-label">
+                            <span>📚 חינוך ולימודים</span>
+                            <span id="educationPercent">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-normal" id="educationProgress" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div class="progress-item">
+                        <div class="progress-label">
+                            <span>💳 תשלומי חובות</span>
+                            <span id="debtPercent">0%</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill progress-critical" id="debtProgress" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="summary-panel">
+                <h3 style="margin-bottom: 20px; color: #2c3e50;">סיכום חודשי</h3>
+                
+                <div class="summary-cards">
+                    <div class="summary-card" id="incomeCard">
+                        <h3 id="totalIncome">₪0</h3>
+                        <p>סה"כ הכנסות</p>
+                    </div>
+                    
+                    <div class="summary-card" id="expenseCard">
+                        <h3 id="totalExpense">₪0</h3>
+                        <p>סה"כ הוצאות</p>
+                    </div>
+                    
+                    <div class="summary-card" id="balanceCard">
+                        <h3 id="balance">₪0</h3>
+                        <p>יתרה חודשית</p>
+                    </div>
+                    
+                    <div class="summary-card card-critical" id="debtCard">
+                        <h3 id="totalDebt">₪0</h3>
+                        <p>סה"כ חובות</p>
+                    </div>
+                </div>
+
+                <!-- מצב פיננסי נוכחי -->
+                <div id="financialStatus">
+                    <h4 style="margin-bottom: 15px; color: #2c3e50;">📊 מצב פיננסי נוכחי</h4>
+                    <div class="contact-info">
+                        <p><strong>מצב:</strong> <span id="statusText">בטוח</span></p>
+                        <p><strong>ימים לגירעון:</strong> <span id="daysToOverdraft">∞</span></p>
+                        <p><strong>אחוז חובות:</strong> <span id="debtRatio">0%</span></p>
+                    </div>
+                </div>
+
+                <!-- פעולות מהירות -->
+                <div style="margin-top: 20px;">
+                    <button class="btn btn-critical" onclick="emergencyMode()" style="width: 100%; margin-bottom: 10px;">
+                        🚨 מצב חירום
+                    </button>
+                    <button class="btn btn-warning" onclick="generatePaymentPlan()" style="width: 100%; margin-bottom: 10px;">
+                        📅 תכנית תשלומים
+                    </button>
+                    <button class="btn btn-success" onclick="openGemachFinder()" style="width: 100%;">
+                        🤝 מציאת גמ"חים
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('budget')">💰 תקציב חודשי</div>
+            <div class="tab" id="debtTab" onclick="switchTab('debts')">💳 ניהול חובות</div>
+            <div class="tab" onclick="switchTab('crisis')">🚨 מדריך משבר</div>
+            <div class="tab" onclick="switchTab('gemach')">🤝 גמ"חים וסיוע</div>
+            <div class="tab" onclick="switchTab('reports')">📊 דוחות ויצוא</div>
+        </div>
+
+        <!-- תקציב חודשי -->
+        <div id="budget" class="tab-content active">
+            <div class="finance-table">
+                <div class="table-header">טבלת הכנסות והוצאות חודשית - דצמבר 2024</div>
+                
+                <!-- כותרת עמודות -->
+                <div class="table-row" style="background: #2c3e50; color: white; font-weight: bold;">
+                    <div class="table-cell">קטגוריה</div>
+                    <div class="table-cell">ינואר</div>
+                    <div class="table-cell">פברואר</div>
+                    <div class="table-cell">מרץ</div>
+                    <div class="table-cell">אפריל</div>
+                    <div class="table-cell">מאי</div>
+                    <div class="table-cell">יוני</div>
+                    <div class="table-cell">יולי</div>
+                    <div class="table-cell">אוגוסט</div>
+                    <div class="table-cell">ספטמבר</div>
+                    <div class="table-cell">אוקטובר</div>
+                    <div class="table-cell">נובמבר</div>
+                    <div class="table-cell">דצמבר</div>
+                </div>
+
+                <!-- הכנסות -->
+                <div class="table-row income-section">
+                    <div class="table-cell">הכנסות</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell">ש"ח</div>
+                    <div class="table-cell

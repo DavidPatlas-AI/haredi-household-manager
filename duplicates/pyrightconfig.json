@@ -1,0 +1,10 @@
+{
+    "venvPath": ".",
+    "venv": ".",
+    "pythonPath": "python",
+    "extraPaths": [
+        "."
+    ],
+    "reportMissingImports": false,
+    "reportMissingModuleSource": false
+} 

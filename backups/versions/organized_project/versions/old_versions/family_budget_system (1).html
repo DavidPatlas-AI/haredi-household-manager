@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="description" content="מערכת ניהול תקציב משפחתי מתקדמת מותאמת למשפחות חרדיות">
+    <title>מערכת ניהול כלכלי חרדית מתקדמת</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            direction: rtl;
+            color: #333;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+        .hero-section {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 30px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .form-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-left: 5px solid #4a90e2;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+        }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label { 
+            display: block; 
+            margin-bottom: 8px; 
+            font-weight: 600; 
+            color: #34495e; 
+        }
+        .input-group input, .input-group select { 
+            width: 100%; 
+            padding: 12px; 
+            border: 2px solid #e3e6eb; 
+            border-radius: 8px; 
+            font-size: 16px; 
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4a90e2, #357abd);
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+
+        .btn:hover { transform: translateY(-2px); }
+        .btn-success { background: linear-gradient(135deg, #27ae60, #229954); }
+        .btn-warning { background: linear-gradient(135deg, #f39c12, #e67e22); }
+
+        .tabs {
+            display: flex;
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f8f9fa;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .tab.active { background: #4a90e2; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .template-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin: 15px 0;
+            border-left: 5px solid #f39c12;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .stat-number { font-size: 2.5em; font-weight: bold; color: #e74c3c; }
+
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            margin: 8px 0;
+            border-radius: 8px;
+            font-size: 14px;
+            animation: slideIn 0.3s ease;
+        }
+
+        .alert-info { background: #d1ecf1; color: #0c5460; border-left: 4px solid #bee5eb; }
+        .alert-success { background: #d4edda; color: #155724; border-left: 4px solid #c3e6cb; }
+        .alert-warning { background: #fff3cd; color: #856404; border-left: 4px solid #ffeaa7; }
+        .alert-danger { background: #f8d7da; color: #721c24; border-left: 4px solid #f5c6cb; }
+
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .progress-bar {
+            background: #ecf0f1;
+            border-radius: 12px;
+            overflow: hidden;
+            height: 24px;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 12px;
+            transition: width 0.5s ease;
+            background: linear-gradient(90deg, #3498db, #2980b9);
+        }
+
+        .calculation-result {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .form-grid, .stats-grid { grid-template-columns: 1fr; }
+            .tabs { flex-direction: column; }
+            .container { padding: 10px; }
+            .hero-section, .form-section { padding: 20px; }
+        }
+
+        input:focus, select:focus, .btn:focus { outline: 2px solid #4a90e2; }
+        
+        /* מניעת זום במובייל */
+        input[type="number"], input[type="text"], select { font-size: 16px; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="offline-indicator">🔄 עובד ללא אינטרנט</div>
+
+    <div class="container">
+        <!-- מבוא -->
+        <div class="hero-section">
+            <h1>💰 מערכת ניהול כלכלי מתקדמת</h1>
+            <p style="font-size: 1.3em; color: #7f8c8d; margin-bottom: 20px;">
+                מותאם במיוחד למשפחות חרדיות - מבוסס על מחקר מעמיק
+            </p>
+            
+            <!-- תצוגת סטטוס מהיר -->
+            <div id="quickStatusDisplay" style="background: linear-gradient(135deg, #74b9ff, #0984e3); color: white; border-radius: 15px; padding: 20px; margin: 20px 0; display: none;">
+                <div style="display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap;">
+                    <div style="text-align: center; margin: 10px;">
+                        <div style="font-size: 1.8em; font-weight: bold;" id="quickBalance">₪0</div>
+                        <div style="font-size: 0.9em; opacity: 0.9;">יתרה חודשית</div>
+                    </div>
+                    <div style="text-align: center; margin: 10px;">
+                        <div style="font-size: 1.8em; font-weight: bold;" id="quickSavings">₪0</div>
+                        <div style="font-size: 0.9em; opacity: 0.9;">חיסכון חודשי</div>
+                    </div>
+                    <div style="text-align: center; margin: 10px;">
+                        <div style="font-size: 1.8em; font-weight: bold;" id="quickGoalProgress">0%</div>
+                        <div style="font-size: 0.9em; opacity: 0.9;">התקדמות יעדים</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="background: #e8f4fd; border-radius: 15px; padding: 30px; margin: 30px 0; border: 2px solid #3498db;">
+                <h3 style="color: #2980b9; margin-bottom: 20px;">📊 למה חשוב לדעת בדיוק את ההכנסות וההוצאות?</h3>
+                <p style="font-size: 1.1em; margin-bottom: 20px;">
+                    מחקרים מצביעים על כך שמשפחות חרדיות מתמודדות עם אתגרים כלכליים ייחודיים. 
+                    ניהול תקציב נכון יכול לחסוך לכם <strong style="color: #e74c3c;">אלפי שקלים בשנה</strong> ולמנוע משברים כלכליים.
+                </p>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number">44%</div>
+                        <p>מהחרדים מתחת לקו העוני</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">₪14,816</div>
+                        <p>הכנסה ממוצעת משק בית חרדי</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">6.1</div>
+                        <p>ממוצע ילדים למשפחה חרדית</p>
+                    </div>
+                </div>
+            </div>
+
+            <div style="margin-top: 30px;">
+                <button class="btn btn-success" onclick="downloadOfflineTemplate()">
+                    📥 הורד קובץ Excel לעדכון ללא אינטרנט
+                </button>
+                <button class="btn btn-warning" onclick="showTemplates()">
+                    📋 צפה בתבניות מוכנות
+                </button>
+                <button class="btn" onclick="loadDemoData()" style="background: linear-gradient(135deg, #a29bfe, #6c5ce7);">
+                    🎮 טען נתוני דמו
+                </button>
+                <button class="btn" onclick="showShabbatMode()" style="background: linear-gradient(135deg, #fd79a8, #e84393);">
+                    🕯️ מצב שבת
+                </button>
+            </div>
+        </div>
+
+        <!-- טאבים -->
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab(event, 'data-entry')">📝 הזנת נתונים</div>
+            <div class="tab" onclick="switchTab(event, 'analysis')">📊 ניתוח</div>
+            <div class="tab" onclick="switchTab(event, 'charts')">📈 גרפים</div>
+            <div class="tab" onclick="switchTab(event, 'templates')">📋 תבניות</div>
+            <div class="tab" onclick="switchTab(event, 'reports')">🖨️ דוחות</div>
+            <div class="tab" onclick="switchTab(event, 'goals')">🎯 יעדים</div>
+        </div>
+
+        <!-- הזנת נתונים -->
+        <div id="data-entry" class="tab-content active">
+            <div class="form-section">
+                <h2>📝 הזנת נתונים בסיסיים</h2>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>שם המשפחה:</label>
+                            <input type="text" id="familyName" placeholder="משפחת כהן">
+                        </div>
+                        <div class="input-group">
+                            <label>עיר מגורים:</label>
+                            <select id="city" onchange="updateCityData()">
+                                <option value="">בחר עיר</option>
+                                <option value="jerusalem">ירושלים</option>
+                                <option value="bnei-brak">בני ברק</option>
+                                <option value="beit-shemesh">בית שמש</option>
+                                <option value="modiin-illit">מודיעין עילית</option>
+                                <option value="beitar-illit">ביתר עילית</option>
+                                <option value="elad">אלעד</option>
+                                <option value="other">אחר</option>
+                            </select>
+                            <div id="cityInfo" style="font-size: 0.9em; color: #666; margin-top: 5px;"></div>
+                        </div>
+                        <div class="input-group">
+                            <label>מספר ילדים:</label>
+                            <input type="number" id="totalChildren" min="0" max="15" oninput="calculateChildAllowance()">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>הכנסה חודשית כוללת (נטו):</label>
+                            <input type="number" id="totalIncome" placeholder="כל ההכנסות יחד" oninput="calculateBasicAnalysis()">
+                        </div>
+                        <div class="input-group">
+                            <label>הוצאות חודשיות כוללות:</label>
+                            <input type="number" id="totalExpenses" placeholder="כל ההוצאות יחד" oninput="calculateBasicAnalysis()">
+                        </div>
+                        <div class="input-group">
+                            <label>סה"כ חובות:</label>
+                            <input type="number" id="totalDebts" placeholder="כל החובות" oninput="calculateBasicAnalysis()">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #e8f4fd; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                    <h4 style="color: #2980b9;">📊 תוצאות מיידיות:</h4>
+                    <div id="quickResults" style="font-size: 1.1em; margin-top: 15px;">
+                        <p><strong>יתרה חודשית:</strong> <span id="monthlyBalance">₪0</span></p>
+                        <p><strong>סטטוס פיננסי:</strong> <span id="financialStatus">הזן נתונים לחישוב</span></p>
+                        <p><strong>המלצה:</strong> <span id="recommendation">הזן נתונים לקבלת המלצה</span></p>
+                        <p><strong>צדקה מומלצת (מעשר):</strong> <span id="recommendedCharity">₪0</span></p>
+                        <p><strong>דירוג כלכלי:</strong> <span id="financialRating">⭐⭐⭐⭐⭐</span></p>
+                    </div>
+                    
+                    <!-- מד התקדמות ויזואלי -->
+                    <div style="margin-top: 20px;">
+                        <h5 style="margin-bottom: 10px;">מד בריאות פיננסית:</h5>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="healthMeter" style="width: 0%;"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.8em; color: #666; margin-top: 5px;">
+                            <span>🚨 קריטי</span>
+                            <span>⚠️ זהיר</span>
+                            <span>✅ טוב</span>
+                            <span>🌟 מצוין</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-success" onclick="calculateBasicAnalysis()" style="width: 100%; font-size: 1.2em; padding: 20px;">
+                    🔍 חשב ניתוח בסיסי
+                </button>
+            </div>
+
+            <!-- הזנה מפורטת -->
+            <div class="form-section">
+                <h2>📋 הזנה מפורטת (אופציונלי)</h2>
+                
+                <h3>💰 פירוט הכנסות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>משכורת האב:</label>
+                            <input type="number" id="fatherSalary" oninput="updateTotalIncome()">
+                        </div>
+                        <div class="input-group">
+                            <label>משכורת האם:</label>
+                            <input type="number" id="motherSalary" oninput="updateTotalIncome()">
+                        </div>
+                        <div class="input-group">
+                            <label>קצבאות ילדים:</label>
+                            <input type="number" id="childAllowance" readonly style="background: #f8f9fa;">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>מלגת אברך:</label>
+                            <input type="number" id="kollel" placeholder="עד 1,040 ש״ח" oninput="updateTotalIncome()">
+                        </div>
+                        <div class="input-group">
+                            <label>הכנסות נוספות:</label>
+                            <input type="number" id="otherIncome" oninput="updateTotalIncome()">
+                        </div>
+                        <div class="input-group">
+                            <label>תמיכה ממשפחה:</label>
+                            <input type="number" id="familySupport" oninput="updateTotalIncome()">
+                        </div>
+                    </div>
+                </div>
+
+                <h3>📝 פירוט הוצאות</h3>
+                <div class="form-grid">
+                    <div>
+                        <div class="input-group">
+                            <label>🏠 דיור:</label>
+                            <input type="number" id="housing" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>🛒 מזון וקניות:</label>
+                            <input type="number" id="food" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>📚 חינוך:</label>
+                            <input type="number" id="education" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>❤️ בריאות:</label>
+                            <input type="number" id="health" oninput="updateTotalExpenses()">
+                        </div>
+                    </div>
+                    <div>
+                        <div class="input-group">
+                            <label>🚌 תחבורה:</label>
+                            <input type="number" id="transport" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>⚡ חשמל ומים:</label>
+                            <input type="number" id="utilities" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>👕 ביגוד:</label>
+                            <input type="number" id="clothing" oninput="updateTotalExpenses()">
+                        </div>
+                        <div class="input-group">
+                            <label>🎗️ צדקה:</label>
+                            <input type="number" id="charity" oninput="updateTotalExpenses()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ניתוח -->
+        <div id="analysis" class="tab-content">
+            <div class="form-section">
+                <h2>📊 ניתוח תקציבי מתקדם</h2>
+                <div id="analysisResults">
+                    <p>הזן נתונים בטאב "הזנת נתונים" כדי לראות ניתוח מפורט</p>
+                </div>
+                <button class="btn btn-success" onclick="generateDetailedAnalysis()" style="width: 100%; font-size: 1.2em;">
+                    🔍 יצר ניתוח מפורט
+                </button>
+            </div>
+        </div>
+
+        <!-- גרפים -->
+        <div id="charts" class="tab-content">
+            <div class="form-section">
+                <h2>📈 גרפים ונתונים</h2>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h4>📊 חלוקת הוצאות</h4>
+                        <canvas id="expenseChart" width="300" height="200"></canvas>
+                    </div>
+                    <div class="stat-card">
+                        <h4>💰 השוואה תקציבית</h4>
+                        <div id="budgetComparison" style="height: 200px; display: flex; align-items: center; justify-content: center;">
+                            <p>טען נתונים לצפייה בגרף</p>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-success" onclick="generateCharts()" style="width: 100%; margin-top: 15px;">
+                    📊 עדכן גרפים
+                </button>
+            </div>
+        </div>
+
+        <!-- תבניות -->
+        <div id="templates" class="tab-content">
+            <div class="form-section">
+                <h2>📋 תבניות מוכנות</h2>
+                
+                <div class="template-card">
+                    <h4>📧 מכתב לבנק לבקשת הורדת ריבית</h4>
+                    <p>מתי להשתמש: כאשר ריבית המשכנתא או ההלוואה גבוהה</p>
+                    <button class="btn" onclick="generateTemplate('bank-interest')">📄 הכן מכתב</button>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 בקשה להקלה בחובות</h4>
+                    <p>מתי להשתמש: במצב של קושי כלכלי ובעיות בתשלומים</p>
+                    <button class="btn" onclick="generateTemplate('debt-relief')">📄 הכן בקשה</button>
+                </div>
+
+                <div class="template-card">
+                    <h4>📧 פנייה לגמ"ח</h4>
+                    <p>מתי להשתמש: צורך בהלוואה ללא ריבית מהקהילה</p>
+                    <button class="btn" onclick="generateTemplate('gemach-request')">📄 הכן פנייה</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- דוחות -->
+        <div id="reports" class="tab-content">
+            <div class="form-section">
+                <h2>🖨️ דוחות ויצוא</h2>
+                <div class="template-card">
+                    <h4>📊 דוח Excel מפורט</h4>
+                    <p>דוח מלא עם כל הנתונים והחישובים</p>
+                    <button class="btn btn-success" onclick="exportToExcel()">📄 יצר דוח Excel</button>
+                </div>
+                <div class="template-card">
+                    <h4>🖨️ דוח להדפסה</h4>
+                    <p>דוח מעוצב להדפסה</p>
+                    <button class="btn" onclick="printReport()">🖨️ הדפס דוח</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- יעדים -->
+        <div id="goals" class="tab-content">
+            <div class="form-section">
+                <h2>🎯 יעדים ותכנון</h2>
+                <div class="form-grid">
+                    <div class="input-group">
+                        <label>יעד חיסכון חודשי:</label>
+                        <input type="number" id="savingsGoal" placeholder="סכום בש״ח">
+                    </div>
+                    <div class="input-group">
+                        <label>יעד למזומנים לחירום:</label>
+                        <input type="number" id="emergencyGoal" placeholder="מומלץ: 6 חודשי הוצאות">
+                    </div>
+                </div>
+                
+                <div class="calculation-result" id="goalsAnalysis">
+                    <p>הגדר יעדים לקבלת ניתוח התקדמות</p>
+                </div>
+                
+                <button class="btn btn-success" onclick="updateGoals()" style="width: 100%; margin-top: 15px;">
+                    🎯 עדכן יעדים
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // משתנים גלובליים
+        let familyData = {
+            name: '',
+            city: '',
+            children: 0,
+            income: 0,
+            expenses: 0,
+            debts: 0
+        };
+
+        // פונקציות עזר לחישובים מדויקים
+        function safeNumber(value) {
+            const num = parseFloat(value) || 0;
+            return isNaN(num) ? 0 : num;
+        }
+
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('he-IL', {
+                style: 'currency',
+                currency: 'ILS',
+                minimumFractionDigits: 0
+            }).format(amount);
+        }
+
+        // חישוב קצבאות ילדים - מעודכן לשנת 2025
+        function calculateChildAllowance() {
+            try {
+                const children = parseInt(document.getElementById('totalChildren').value) || 0;
+                let allowance = 0;
+                
+                // תעריפי קצבאות ילדים עדכניים 2025
+                if (children >= 1) allowance += 140;
+                if (children >= 2) allowance += 193;
+                
+                for (let i = 3; i <= children; i++) {
+                    if (i <= 4) {
+                        allowance += 386;
+                    } else {
+                        allowance += 193;
+                    }
+                }
+                
+                document.getElementById('childAllowance').value = allowance;
+                updateTotalIncome();
+                
+                return allowance;
+            } catch (error) {
+                console.error('Error calculating child allowance:', error);
+                return 0;
+            }
+        }
+
+        // עדכון סה"כ הכנסות
+        function updateTotalIncome() {
+            try {
+                const fatherSalary = safeNumber(document.getElementById('fatherSalary').value);
+                const motherSalary = safeNumber(document.getElementById('motherSalary').value);
+                const childAllowance = safeNumber(document.getElementById('childAllowance').value);
+                const kollel = safeNumber(document.getElementById('kollel').value);
+                const otherIncome = safeNumber(document.getElementById('otherIncome').value);
+                const familySupport = safeNumber(document.getElementById('familySupport').value);
+                
+                const total = fatherSalary + motherSalary + childAllowance + kollel + otherIncome + famil

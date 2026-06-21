@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מערכת ניהול מטפלים - Canvas מפורטת</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      direction: rtl;
+      text-align: center;
+      color: #333;
+    }
+    header {
+      background: #4f46e5;
+      color: white;
+      padding: 15px;
+      font-size: 1.5em;
+    }
+    canvas {
+      margin: 20px auto;
+      border: 1px solid #ccc;
+      background: #fff;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header>מערכת ניהול מטפלים - Canvas מפורטת</header>
+  <canvas id="dashboardCanvas" width="1000" height="650"></canvas>
+  <script>
+    const canvas = document.getElementById('dashboardCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // כותרת כללית
+    ctx.fillStyle = '#4f46e5';
+    ctx.font = '28px Arial';
+    ctx.fillText('דשבורד ניהול מטפלים', 350, 40);
+
+    // קופסה לגרף
+    ctx.strokeStyle = '#ddd';
+    ctx.strokeRect(80, 70, 840, 200);
+    ctx.fillStyle = '#333';
+    ctx.font = '20px Arial';
+    ctx.fillText('גרף סטטיסטי חודשי', 90, 100);
+
+    // גרף עמודות מפורט
+    const categories = ['פגישות', 'הכנסות', 'חובות'];
+    const values = [120, 200, 80];
+    const colors = ['#4f46e5', '#22c55e', '#f97316'];
+
+    categories.forEach((cat, i) => {
+      ctx.fillStyle = colors[i];
+      const x = 200 + i * 200;
+      ctx.fillRect(x, 250, 100, -values[i]);
+      ctx.fillStyle = '#333';
+      ctx.font = '18px Arial';
+      ctx.fillText(cat, x + 10, 270);
+      ctx.fillText(values[i], x + 30, 230 - values[i]);
+    });
+
+    // קופסה למטופלים
+    ctx.strokeStyle = '#ddd';
+    ctx.strokeRect(80, 300, 840, 320);
+    ctx.fillStyle = '#333';
+    ctx.font = '20px Arial';
+    ctx.fillText('רשימת מטופלים מפורטת', 90, 330);
+
+    // רשימת מטופלים
+    const patients = [
+      { name: 'מטופל 1', phone: '050-1234567', note: 'מתקדם יפה בטיפול, הגיע לכל הפגישות בחודש האחרון' },
+      { name: 'מטופל 2', phone: '050-9876543', note: 'חסרה פגישה אחת, יש לעבוד על מוטיבציה' },
+      { name: 'מטופל 3', phone: '050-2223344', note: 'פגישה ראשונה השבוע, נבנה תכנית עבודה אישית' },
+      { name: 'מטופל 4', phone: '050-5556667', note: 'התקדמות איטית, מומלץ מפגש אישי נוסף' }
+    ];
+
+    ctx.font = '16px Arial';
+    patients.forEach((p, i) => {
+      const y = 370 + i * 60;
+      ctx.fillStyle = '#4f46e5';
+      ctx.fillText(`${p.name}`, 100, y);
+      ctx.fillStyle = '#333';
+      ctx.fillText(`טלפון: ${p.phone}`, 250, y);
+      ctx.fillStyle = '#555';
+      ctx.fillText(`הערה: ${p.note}`, 450, y);
+    });
+  </script>
+</body>
+</html>

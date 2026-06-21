@@ -1,0 +1,202 @@
+{
+  "he": {
+    "menu": {
+      "dashboard": "דשבורד ראשי",
+      "data_entry": "הזנת נתונים",
+      "files": "קבצים",
+      "reports": "דוחות ותחזיות",
+      "settings": "הגדרות"
+    },
+    "dashboard": {
+      "title": "סיכום תקציב המשפחה",
+      "income_vs_expenses": "הכנסות מול הוצאות",
+      "monthly_income": "הכנסות החודש",
+      "monthly_expenses": "הוצאות החודש",
+      "monthly_balance": "יתרה חודשית",
+      "expenses_by_category": "הוצאות לפי קטגוריות",
+      "budget_warning": "הוצאות החודש גבוהות מההכנסות – בדוק את התקציב!",
+      "budget_success": "כל הכבוד! התקציב החודשי באיזון חיובי.",
+      "no_data": "אין נתונים להצגה – העלה קובץ או הוסף רשומות חדשות"
+    },
+    "data_entry": {
+      "title": "הזנת נתונים",
+      "add_new_record": "הוספת פעולה חדשה",
+      "edit": "עריכה",
+      "delete": "מחיקה",
+      "date": "תאריך",
+      "type": "סוג",
+      "category": "קטגוריה",
+      "amount": "סכום",
+      "description": "תיאור",
+      "income": "הכנסה",
+      "expense": "הוצאה",
+      "save": "שמירה",
+      "cancel": "ביטול",
+      "fill_all_fields": "אנא מלא את כל השדות",
+      "record_saved": "הרשומה נשמרה בהצלחה",
+      "record_deleted": "הרשומה נמחקה",
+      "confirm_delete": "האם אתה בטוח שברצונך למחוק?"
+    },
+    "files": {
+      "title": "קבצים",
+      "scan_existing": "סרוק קבצים קיימים",
+      "upload_new": "העלה קובץ חדש",
+      "download_updated": "הורד קובץ מעודכן",
+      "no_files_found": "לא נמצאו קבצים בתיקייה שנבחרה",
+      "file_loaded": "קובץ נטען בהצלחה",
+      "select_file": "בחר קובץ",
+      "supported_formats": "קבצי CSV ו-Excel נתמכים"
+    },
+    "reports": {
+      "title": "דוחות ותחזיות",
+      "monthly_report": "צור דוח חודשי",
+      "annual_report": "צור דוח שנתי",
+      "charity_report": "דוח צדקה (מותאם למס הכנסה)",
+      "forecast_message": "אם תמשיך בקצב הנוכחי – תחסוך ₪{amount} עד סוף השנה",
+      "export_excel": "ייצא ל-Excel",
+      "export_pdf": "ייצא ל-PDF"
+    },
+    "settings": {
+      "title": "הגדרות",
+      "language": "בחירת שפה",
+      "hebrew": "עברית",
+      "yiddish": "יידיש",
+      "category_management": "ניהול קטגוריות",
+      "add_category": "הוספת קטגוריה חדשה",
+      "edit_category": "עריכת שם קטגוריה",
+      "delete_category": "מחיקת קטגוריה",
+      "file_folder": "בחירת תיקיית קבצים מרכזית",
+      "language_updated": "השפה עודכנה",
+      "category_added": "הקטגוריה נוספה בהצלחה",
+      "category_deleted": "הקטגוריה נמחקה"
+    },
+    "categories": {
+      "father_salary": "משכורת אב",
+      "mother_salary": "משכורת אם",
+      "child_allowance": "קצבאות ילדים",
+      "avrech_scholarship": "מלגת אברך",
+      "rent": "שכר דירה",
+      "mortgage": "משכנתא",
+      "electricity": "חשמל",
+      "water": "מים",
+      "arnona": "ארנונה",
+      "food": "מזון",
+      "clothing": "בגדים",
+      "medicine": "תרופות",
+      "education": "חינוך – מעון / ת\"ת / סמינר",
+      "charity": "צדקה",
+      "transport": "תחבורה – רכב / אוטובוס",
+      "entertainment": "בילויים / פנאי"
+    },
+    "system_messages": {
+      "save_success": "שמירה בוצעה בהצלחה",
+      "file_updated": "הקובץ עודכן",
+      "save_error": "שגיאה – לא ניתן לשמור את הנתונים",
+      "loading": "טוען...",
+      "processing": "מעבד...",
+      "error": "שגיאה",
+      "success": "הצלחה",
+      "warning": "אזהרה"
+    }
+  },
+  "yi": {
+    "menu": {
+      "dashboard": "דאַשבּאָרד ראשׁי",
+      "data_entry": "אײַנגעבן דאַטן",
+      "files": "טעקעס",
+      "reports": "בּאַריכטן און פּראָגנאָזן",
+      "settings": "איינשטעלונגען"
+    },
+    "dashboard": {
+      "title": "סיכּום בּאַדזשעטן פֿון דער משׁפּחה",
+      "income_vs_expenses": "אײַננאַמען קעגן אויסגאַבעס",
+      "monthly_income": "אײַננאַמען פֿון דעם חודשׁ",
+      "monthly_expenses": "אויסגאַבעס פֿון דעם חודשׁ",
+      "monthly_balance": "רעשט חודשׁליִך",
+      "expenses_by_category": "אויסגאַבעס לויט קאַטעגאָריעס",
+      "budget_warning": "די אויסגאַבעס זענען העכער ווי די אײַננאַמען – קאָנטראָלירט דעם בּאַדזשעטן!",
+      "budget_success": "אַ גרויס יישׁר כּוח! דער חודש איז אין פּלוס.",
+      "no_data": "קיין דאַטן נישט פֿאַר דערווײַזן – הױךלאָד נײַע טעקע אָדער לייג צו פּאָסטן"
+    },
+    "data_entry": {
+      "title": "אײַנגעבן דאַטן",
+      "add_new_record": "צולייגן נײַע פּאָסט",
+      "edit": "רעדאַגירן",
+      "delete": "אומעקן",
+      "date": "תּאריך",
+      "type": "סוג",
+      "category": "קאַטעגאָריע",
+      "amount": "באַטראָג",
+      "description": "באַשרײַבונג",
+      "income": "אײַננאַם",
+      "expense": "אויסגאַבע",
+      "save": "שפּאַרן",
+      "cancel": "אָפּזאָגן",
+      "fill_all_fields": "בּיטע פֿיל אויס אַלע פֿעלדער",
+      "record_saved": "די פּאָסט איז געזפּאַרט מיט הצלחה",
+      "record_deleted": "די פּאָסט איז אויסגעמעקט",
+      "confirm_delete": "בּיסטו זיכער אַז דו ווילסט אומעקן?"
+    },
+    "files": {
+      "title": "טעקעס",
+      "scan_existing": "סקאַנירן עקזיסטירנדע טעקעס",
+      "upload_new": "הױךלאָדן נײַע טעקע",
+      "download_updated": "אַראָפּלאָדן דער אַקטועלע טעקע",
+      "no_files_found": "קיין טעקעס נישט געפֿונען אין אויסגעקליבענע פֿאָלטער",
+      "file_loaded": "טעקע איז געלאָדן געוואָרן מיט הצלחה",
+      "select_file": "קלייב טעקע",
+      "supported_formats": "CSV און Excel טעקעס זענען שטיצט"
+    },
+    "reports": {
+      "title": "בּאַריכטן און פּראָגנאָזן",
+      "monthly_report": "שאַפֿן חודשׁלעכן בּאַריכט",
+      "annual_report": "שאַפֿן יאָרלעכן בּאַריכט",
+      "charity_report": "בּאַריכט צדקה (פֿאַר מס הכנסה)",
+      "forecast_message": "אױב דו וועסט ווײַטער האַלטן דעם זעלבן קצב – וועסטו שפּאַרן ₪{amount} ביז סוף יאָר",
+      "export_excel": "אַרויספֿירן צו Excel",
+      "export_pdf": "אַרויספֿירן צו PDF"
+    },
+    "settings": {
+      "title": "איינשטעלונגען",
+      "language": "בחירת שפּראַך",
+      "hebrew": "עברית",
+      "yiddish": "יידיש",
+      "category_management": "מאַנאַדזשירן קאַטעגאָריעס",
+      "add_category": "צולייגן נײַע קאַטעגאָריע",
+      "edit_category": "רעדאַגירן נאָמען פֿון קאַטעגאָריע",
+      "delete_category": "אומעקן קאַטעגאָריע",
+      "file_folder": "בחירת צענטראלע טעקע־פֿאָלטער",
+      "language_updated": "די שפּראַך איז דערהױבט געוואָרן",
+      "category_added": "די קאַטעגאָריע איז צוגעלייגט געוואָרן מיט הצלחה",
+      "category_deleted": "די קאַטעגאָריע איז אויסגעמעקט"
+    },
+    "categories": {
+      "father_salary": "טאַטעס געלד",
+      "mother_salary": "מאַמעס געלד",
+      "child_allowance": "קצבּות קינדער",
+      "avrech_scholarship": "מלגה אברך",
+      "rent": "דירה־מיט",
+      "mortgage": "משׁכּנתא",
+      "electricity": "עלעקטריק",
+      "water": "וואַסער",
+      "arnona": "אַרנאָנאַ",
+      "food": "עסן",
+      "clothing": "קליידער",
+      "medicine": "מעדיצין",
+      "education": "חינוך – מאַאָן / תּ\"ת / סמינאַר",
+      "charity": "צדקה",
+      "transport": "טראַנספּאָרט – אויטאָ / בּוס",
+      "entertainment": "פאַרגעניגן / פּנאי"
+    },
+    "system_messages": {
+      "save_success": "די דאַטן זענען געזפּאַרט געוואָרן מיט הצלחה",
+      "file_updated": "טעקע איז דערהױבט געוואָרן",
+      "save_error": "גרײַז – מ׳קען נישט שפּאַרן די דאַטן",
+      "loading": "לאָדט...",
+      "processing": "פּראָצעסירט...",
+      "error": "גרײַז",
+      "success": "הצלחה",
+      "warning": "אַזהרה"
+    }
+  }
+} 

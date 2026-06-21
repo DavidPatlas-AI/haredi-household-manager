@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>מערכת ניהול כלכלי חרדית מתקדמת - ניהול תקציב משפחתי חכם</title>
+    <style>
+        body {font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg,#667eea,#764ba2); color:#333; direction: rtl;}
+        .container{max-width:1600px;margin:auto;padding:20px;}
+        .tabs{display:flex;background:white;border-radius:15px;overflow:hidden;margin-bottom:20px;}
+        .tab{flex:1;padding:15px;text-align:center;cursor:pointer;background:#f8f9fa;font-weight:600;}
+        .tab.active{background:#4a90e2;color:white;}
+        .tab-content{display:none;}
+        .tab-content.active{display:block;}
+        canvas{max-width:100%;height:auto;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.1);}
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1 style="color:white;text-align:center;">💰 מערכת ניהול כלכלי חרדית</h1>
+    <div class="tabs">
+        <div class="tab active" data-tab="data-entry">📝 הזנת נתונים</div>
+        <div class="tab" data-tab="charts">📈 גרפים</div>
+    </div>
+    <div id="data-entry" class="tab-content active">
+        <h2 style="color:white;">הזנת נתונים בסיסיים</h2>
+        <label style="color:white;">הכנסות חודשיות:</label>
+        <input type="number" id="income" style="width:100%;margin-bottom:10px;">
+        <label style="color:white;">הוצאות חודשיות:</label>
+        <input type="number" id="expenses" style="width:100%;margin-bottom:10px;">
+        <button id="analyze">🔍 נתח נתונים</button>
+    </div>
+    <div id="charts" class="tab-content">
+        <h2>גרף הוצאות והכנסות</h2>
+        <canvas id="budgetChart" width="400" height="300"></canvas>
+    </div>
+</div>
+<script>
+    const tabs = document.querySelectorAll('.tab');
+    tabs.forEach(tab=>{
+        tab.addEventListener('click',e=>{
+            tabs.forEach(t=>t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+            e.target.classList.add('active');
+            document.getElementById(e.target.dataset.tab).classList.add('active');
+        });
+    });
+
+    document.getElementById('analyze').addEventListener('click',()=>{
+        const income = parseFloat(document.getElementById('income').value)||0;
+        const expenses = parseFloat(document.getElementById('expenses').value)||0;
+        const canvas = document.getElementById('budgetChart');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        const total = income + expenses;
+        if(total===0){ctx.fillText('אין נתונים',canvas.width/2,canvas.height/2);return;}
+        const incomeAngle = (income/total)*2*Math.PI;
+        ctx.beginPath();ctx.moveTo(200,150);ctx.arc(200,150,120,0,incomeAngle);ctx.closePath();ctx.fillStyle='#27ae60';ctx.fill();
+        ctx.beginPath();ctx.moveTo(200,150);ctx.arc(200,150,120,incomeAngle,2*Math.PI);ctx.closePath();ctx.fillStyle='#e74c3c';ctx.fill();
+        ctx.fillStyle='#000';ctx.fillText(`הכנסות: ₪${income}`,20,20);
+        ctx.fillText(`הוצאות: ₪${expenses}`,20,40);
+    });
+</script>
+</body>
+</html>
