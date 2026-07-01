@@ -1,3 +1,3 @@
-# Offline household budget manager for Haredi community | ניהול משק בית חרדי
-
-MIT © 2026 [David Patlas](https://github.com/DavidPatlas-AI)
+# ניהול משק בית חרדי — Household Budget Manager
+מנהל תקציב משק בית אופליין (Python) לקהילה החרדית.
+**הרצה:** `run_budget_system.bat` או `python src/...`.
