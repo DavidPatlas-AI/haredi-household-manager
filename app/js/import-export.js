@@ -50,72 +50,53 @@
   }
 
   function parseCsv(text) {
-    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
-    if (!lines.length) return [];
-    const split = (line) => {
-      const out = [];
-      let cur = '';
-      let q = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (q && line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else q = !q;
-        } else if (ch === ',' && !q) {
-          out.push(cur);
-          cur = '';
-        } else cur += ch;
-      }
-      out.push(cur);
-      return out;
-    };
-    const headers = split(lines[0]).map((h) => h.trim());
-    const rows = [];
-    for (let i = 1; i < lines.length; i++) {
-      const cols = split(lines[i]);
-      const obj = {};
-      headers.forEach((h, idx) => {
-        obj[h] = cols[idx];
-      });
-      rows.push(obj);
-    }
-    return rows;
+    const Store = window.BudgetStore;
+    const bankRows = Store.parseBankCsv(text);
+    const skipped = bankRows.skipped || 0;
+    const objects = bankRows.map((row) => ({
+      date: row.date,
+      type: row.type,
+      amount: row.amount,
+      note: row.note || row.merchant || '',
+      categoryId: row.categoryId,
+      Description: row.merchant || '',
+    }));
+    objects.skipped = skipped;
+    return objects;
   }
 
   async function importFile(file) {
+    const Store = window.BudgetStore;
     const name = (file.name || '').toLowerCase();
     if (name.endsWith('.json')) {
       const text = await file.text();
-      return { kind: 'backup', state: window.BudgetStore.parseBackup(text) };
+      return { kind: 'backup', state: Store.parseBackup(text) };
     }
-    let rows = [];
     if (name.endsWith('.csv') || file.type.includes('csv') || file.type.includes('text')) {
-      rows = parseCsv(await file.text());
-    } else {
-      if (typeof XLSX === 'undefined') throw new Error('XLSX missing');
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-      // Normalize excel date serials
-      rows = rows.map((r) => {
-        const next = { ...r };
-        const d = next.date || next.תאריך || next.Date;
-        if (typeof d === 'number' && XLSX.SSF) {
-          const parsed = XLSX.SSF.parse_date_code(d);
-          if (parsed) {
-            const mm = String(parsed.m).padStart(2, '0');
-            const dd = String(parsed.d).padStart(2, '0');
-            next.date = `${parsed.y}-${mm}-${dd}`;
-          }
-        }
-        return next;
-      });
+      const bankRows = Store.parseBankCsv(await file.text());
+      const entries = Store.bankRowsToEntries(bankRows);
+      return { kind: 'entries', entries, imported: entries.length, skipped: bankRows.skipped || 0 };
     }
-    const entries = window.BudgetStore.parseImportRows(rows);
-    return { kind: 'entries', entries };
+    if (typeof XLSX === 'undefined') throw new Error('XLSX missing');
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    let rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    rows = rows.map((r) => {
+      const next = { ...r };
+      const d = next.date || next.תאריך || next.Date;
+      if (typeof d === 'number' && XLSX.SSF) {
+        const parsed = XLSX.SSF.parse_date_code(d);
+        if (parsed) {
+          const mm = String(parsed.m).padStart(2, '0');
+          const dd = String(parsed.d).padStart(2, '0');
+          next.date = `${parsed.y}-${mm}-${dd}`;
+        }
+      }
+      return next;
+    });
+    const entries = Store.parseImportRows(rows);
+    return { kind: 'entries', entries, imported: entries.length, skipped: entries.skipped || 0 };
   }
 
   window.BudgetIO = { exportCsv, exportExcel, exportJson, importFile, parseCsv, downloadBlob };

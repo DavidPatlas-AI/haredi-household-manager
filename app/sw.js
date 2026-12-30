@@ -1,4 +1,4 @@
-const CACHE = 'haredi-budget-v21';
+const CACHE = 'haredi-budget-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './js/setup-constants.js',
   './js/setup.js',
   './js/guide.js',
+  './js/mesila-content.js',
   './js/i18n.js',
   './js/store.js',
   './js/import-export.js',

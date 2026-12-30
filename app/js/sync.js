@@ -14,9 +14,24 @@
   const pendingLocalIds = new Set();
   const listeners = [];
 
+  function lsGet(key) {
+    if (window.BudgetStore && window.BudgetStore.lsGet) return window.BudgetStore.lsGet(key);
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function lsSet(key, value) {
+    if (window.BudgetStore && window.BudgetStore.lsSet) return window.BudgetStore.lsSet(key, value);
+    try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+
+  function lsRemove(key) {
+    if (window.BudgetStore && window.BudgetStore.lsRemove) return window.BudgetStore.lsRemove(key);
+    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  }
+
   function loadSession() {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = lsGet(SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.householdId || !parsed.key || !parsed.memberId || !parsed.token) return null;
@@ -27,8 +42,8 @@
   }
 
   function saveSession() {
-    if (!session) localStorage.removeItem(SESSION_KEY);
-    else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    if (!session) lsRemove(SESSION_KEY);
+    else lsSet(SESSION_KEY, JSON.stringify(session));
   }
 
   function emit() {

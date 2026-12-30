@@ -205,9 +205,15 @@ a {
   color: var(--ink-soft);
   font-size: 0.95rem;
   animation: rise-in 0.7s ease both;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+@media (max-width: 360px) {
+  .tagline {
+    font-size: 0.82rem;
+  }
 }
 
 .lang-switch {
@@ -1565,6 +1571,84 @@ summary {
 
 .stat.expense {
   background: linear-gradient(160deg, var(--bg-elevated), color-mix(in srgb, var(--danger) 14%, var(--bg-elevated)));
+}
+
+.storage-banner {
+  margin: 0;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--warn, #c27a00) 22%, var(--bg-elevated));
+  color: var(--ink);
+  font-size: 0.92rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.touch-field,
+#entry-cat-search,
+#usd-rate {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.learn-card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+  border: 1px solid var(--line);
+  background: var(--bg-elevated);
+  color: inherit;
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.learn-body {
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.exercise-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.printable-form h3,
+.printable-form h4 {
+  margin: 0 0 8px;
+}
+
+@media print {
+  body.printing-forms .app-shell > header,
+  body.printing-forms .bottom-nav,
+  body.printing-forms .fab,
+  body.printing-forms .toast,
+  body.printing-forms .modal header,
+  body.printing-forms #forms-save,
+  body.printing-forms #forms-print,
+  body.printing-forms .onboard {
+    display: none !important;
+  }
+
+  body.printing-forms .modal-backdrop {
+    position: static;
+    inset: auto;
+    background: transparent;
+    display: block !important;
+  }
+
+  body.printing-forms .modal {
+    box-shadow: none;
+    max-width: none;
+    width: 100%;
+  }
+
+  body.printing-forms .printable-form {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #000;
+    margin-bottom: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

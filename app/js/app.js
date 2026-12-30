@@ -15,6 +15,8 @@
   let onboardStep = 0;
   let setupDraft = null;
   let historyScope = 'all';
+  let historyPage = 0;
+  const HISTORY_PAGE = 40;
   let meetingStep = 0;
   const ONBOARD_KEY = 'haredi-budget-onboard-v1';
   const THEME_KEY = 'haredi-budget-theme-v1';
@@ -72,8 +74,46 @@
       if (field === 'maaser') state.maaserUpdatedAt = now;
       if (field === 'pocket') state.pocketUpdatedAt = now;
     }
-    Store.save(state);
+    const ok = Store.save(state);
+    paintStorageBanner();
+    if (!ok) {
+      toast(t('saveFailed'));
+      return false;
+    }
     if (window.HouseholdSync) window.HouseholdSync.schedule();
+    return true;
+  }
+
+  function storageGet(key) {
+    return Store.lsGet ? Store.lsGet(key) : (() => { try { return localStorage.getItem(key); } catch (e) { return null; } })();
+  }
+
+  function storageSet(key, value) {
+    if (Store.lsSet) return Store.lsSet(key, value);
+    try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+
+  function storageRemove(key) {
+    if (Store.lsRemove) return Store.lsRemove(key);
+    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  }
+
+  function paintStorageBanner() {
+    let banner = $('#storage-banner');
+    const memory = Store.isMemoryOnly && Store.isMemoryOnly();
+    if (!memory) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'storage-banner';
+      banner.className = 'storage-banner';
+      banner.setAttribute('role', 'status');
+      const shell = $('.app-shell') || document.body;
+      shell.insertBefore(banner, shell.firstChild);
+    }
+    banner.textContent = t('storageMemory');
   }
 
   function liveMembers() {
@@ -125,8 +165,20 @@
   }
 
   function toStoredAmount(n) {
-    const v = Number(n) || 0;
-    return usdActive() ? Math.round(v * Number(state.usdRate) * 100) / 100 : v;
+    const parsed = Store.parseMoney ? Store.parseMoney(n) : Number(n);
+    const v = parsed == null ? Number(n) || 0 : Math.abs(parsed);
+    const stored = usdActive() ? Math.round(v * Number(state.usdRate) * 100) / 100 : v;
+    return Store.clampAmount ? Store.clampAmount(stored) : stored;
+  }
+
+  function normalizeAmountInput(raw) {
+    const digits = Store.normalizeDigits ? Store.normalizeDigits(raw) : String(raw || '');
+    const parsed = Store.parseMoney ? Store.parseMoney(digits) : Number(String(digits).replace(/,/g, '.'));
+    if (parsed == null || !Number.isFinite(parsed)) return '';
+    const abs = Math.abs(parsed);
+    const clamped = Store.clampAmount ? Store.clampAmount(abs) : abs;
+    if (!(clamped > 0)) return '';
+    return String(Math.round(clamped * 100) / 100);
   }
 
   function moneyFieldValue(n) {
@@ -199,16 +251,16 @@
   }
 
   function resolvedTheme() {
-    const saved = document.documentElement.getAttribute('data-theme') || localStorage.getItem(THEME_KEY) || '';
+    const saved = document.documentElement.getAttribute('data-theme') || storageGet(THEME_KEY) || '';
     if (saved === 'light' || saved === 'dark') return saved;
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
   function applyTheme() {
-    const saved = localStorage.getItem(THEME_KEY) || '';
+    const saved = storageGet(THEME_KEY) || '';
     if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
     else document.documentElement.removeAttribute('data-theme');
-    document.documentElement.classList.toggle('text-lg', localStorage.getItem(TEXT_KEY) === '1');
+    document.documentElement.classList.toggle('text-lg', storageGet(TEXT_KEY) === '1');
   }
 
   function initials(name) {
@@ -236,6 +288,9 @@
       household: 'M6 20V10l6-5 6 5v10H6zm4-2h4v-5h-4v5z',
       activity: 'M5 12h3l2-6 4 12 2-6h3',
       checkin: 'M5 12l4 4L19 6',
+      learn: 'M4 6h16v2H4zm0 5h12v2H4zm0 5h14v2H4z',
+      exercise: 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',
+      forms: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4',
     };
     const d = paths[id] || paths.settings;
     return `<span class="tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
@@ -609,7 +664,7 @@
     if (scopeBox) {
       scopeBox.querySelectorAll('[data-scope]').forEach((btn) => {
         btn.setAttribute('aria-pressed', historyScope === btn.dataset.scope ? 'true' : 'false');
-        btn.onclick = () => { historyScope = btn.dataset.scope; renderHistory(); };
+        btn.onclick = () => { historyScope = btn.dataset.scope; historyPage = 0; renderHistory(); };
       });
     }
 
@@ -635,11 +690,24 @@
 
     const box = $('#history-list');
     if (!list.length) {
+      historyPage = 0;
       box.innerHTML = `<div class="empty">${t('noEntries')}</div>`;
       return;
     }
-    box.innerHTML = list.map(entryCard).join('');
+    const limit = Math.max(HISTORY_PAGE, (historyPage + 1) * HISTORY_PAGE);
+    const slice = list.slice(0, limit);
+    box.innerHTML = slice.map(entryCard).join('')
+      + (slice.length < list.length
+        ? `<button type="button" class="btn block" id="history-more">${t('historyMore')} (${slice.length}/${list.length})</button>`
+        : '');
     bindEntryActions(box);
+    const more = $('#history-more', box);
+    if (more) {
+      more.addEventListener('click', () => {
+        historyPage += 1;
+        renderHistory();
+      });
+    }
   }
 
   function destroyCharts() {
@@ -812,10 +880,13 @@
       { id: 'wishes', title: t('wishesTitle'), sub: t('wishWait') },
       { id: 'docs', title: t('docsTitle'), sub: t('docsProgress') },
       { id: 'split', title: t('splitTitle'), sub: t('splitHint') },
+      { id: 'learn', title: t('learnTitle'), sub: t('learnHint') },
+      { id: 'exercise', title: t('exerciseTitle'), sub: t('exerciseHint') },
+      { id: 'forms', title: t('formsTitle'), sub: t('formsHint') },
     ];
     box.innerHTML = tools
       .map(
-        (tool) => `<button type="button" class="tool-card" data-tool="${tool.id}">
+        (tool) => `<button type="button" class="tool-card" data-tool="${tool.id}" aria-label="${escapeHtml(tool.title)}">
         ${toolIcon(tool.id)}
         <strong>${escapeHtml(tool.title)}</strong>
         <span>${escapeHtml(tool.sub)}</span>
@@ -915,6 +986,18 @@
       title.textContent = t('splitTitle');
       body.innerHTML = renderSplit();
       bindSplit(body);
+    } else if (id === 'learn') {
+      title.textContent = t('learnTitle');
+      body.innerHTML = renderLearn();
+      bindLearn(body);
+    } else if (id === 'exercise') {
+      title.textContent = t('exerciseTitle');
+      body.innerHTML = renderExercises();
+      bindExercises(body);
+    } else if (id === 'forms') {
+      title.textContent = t('formsTitle');
+      body.innerHTML = renderForms();
+      bindForms(body);
     }
     associateLabels(body);
     openModal();
@@ -1663,7 +1746,7 @@
   function renderSettings() {
     const darkOn = document.documentElement.getAttribute('data-theme') === 'dark'
       || (!document.documentElement.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const largeOn = localStorage.getItem(TEXT_KEY) === '1';
+    const largeOn = storageGet(TEXT_KEY) === '1';
     return `
       <p class="muted">${t('installHint')}</p>
       <div class="stack">
@@ -1671,6 +1754,8 @@
           <button type="button" class="btn block" id="btn-theme" aria-pressed="${darkOn ? 'true' : 'false'}">${t('themeToggle')}</button>
           <button type="button" class="btn block" id="btn-large-text" aria-pressed="${largeOn ? 'true' : 'false'}">${t('largeText')}</button>
         </div>
+        <button type="button" class="btn block" id="btn-redo-setup">${t('redoSetup')}</button>
+        <button type="button" class="btn block" id="btn-change-family">${t('changeFamily')}</button>
         <button type="button" class="btn primary block" id="btn-backup">${t('backup')}</button>
         <label class="btn block" style="cursor:pointer">
           ${t('restore')}
@@ -1686,9 +1771,9 @@
         <details>
           <summary>${t('advancedSettings')}</summary>
           <label for="usd-rate">${t('usdRate')}</label>
-          <input id="usd-rate" type="number" inputmode="decimal" min="0.01" step="0.01" value="${state.usdRate ? escapeHtml(String(state.usdRate)) : ''}" />
+          <input id="usd-rate" class="touch-field" type="text" inputmode="decimal" autocomplete="off" value="${state.usdRate ? escapeHtml(String(state.usdRate)) : ''}" />
           <p class="muted">${t('usdRateNeeded')}</p>
-          <button type="button" class="btn block" id="btn-currency" aria-pressed="${usdActive() ? 'true' : 'false'}">${t('currencyUsd')}</button>
+          <button type="button" class="btn block" id="btn-currency" aria-pressed="${usdActive() ? 'true' : 'false'}" aria-label="${t('currencyUsd')}">${t('currencyUsd')}</button>
         </details>
       </div>`;
   }
@@ -1698,7 +1783,7 @@
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
         const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
-        localStorage.setItem(THEME_KEY, next);
+        storageSet(THEME_KEY, next);
         applyTheme();
         openMorePanel('settings');
       });
@@ -1706,12 +1791,43 @@
     const largeBtn = $('#btn-large-text', root);
     if (largeBtn) {
       largeBtn.addEventListener('click', () => {
-        const on = localStorage.getItem(TEXT_KEY) === '1';
-        if (on) localStorage.removeItem(TEXT_KEY);
-        else localStorage.setItem(TEXT_KEY, '1');
+        const on = storageGet(TEXT_KEY) === '1';
+        if (on) storageRemove(TEXT_KEY);
+        else storageSet(TEXT_KEY, '1');
         applyTheme();
         openMorePanel('settings');
         toast(t('largeText'));
+      });
+    }
+    const redo = $('#btn-redo-setup', root);
+    if (redo) {
+      redo.addEventListener('click', () => {
+        if (!confirm(t('confirmRedoSetup'))) return;
+        storageRemove(ONBOARD_KEY);
+        closeModal();
+        onboardStep = 0;
+        setupDraft = null;
+        renderOnboard();
+      });
+    }
+    const familyBtn = $('#btn-change-family', root);
+    if (familyBtn) {
+      familyBtn.addEventListener('click', () => {
+        storageRemove(ONBOARD_KEY);
+        closeModal();
+        const answers = (state.setup && state.setup.answers) || {};
+        setupDraft = {
+          family: answers.family || '',
+          kids: answers.kids || '',
+          housing: answers.housing || '',
+          housingBand: answers.housingBand || '',
+          earners: answers.earners || '',
+          income: Object.assign({}, answers.income || {}),
+          toggles: null,
+          yearly: Object.assign({}, answers.yearly || {}),
+        };
+        onboardStep = 1;
+        renderOnboard();
       });
     }
     $('#btn-backup', root).addEventListener('click', () => {
@@ -1776,8 +1892,10 @@
             }
           });
           state.entries.push(...split.fresh);
-          persist();
-          toast(t('importOk'));
+          if (!persist()) return;
+          const imported = split.fresh.length + upgrades.length;
+          const skipped = Number(result.skipped || 0) + split.duplicates.length;
+          toast(t('importSummary').replace('{ok}', String(imported)).replace('{skip}', String(skipped)));
           setView(currentView);
         }
         closeModal();
@@ -1789,7 +1907,7 @@
     const rateInput = $('#usd-rate', root);
     if (rateInput) {
       rateInput.addEventListener('change', () => {
-        const rate = Number(rateInput.value);
+        const rate = Store.parseMoney ? Math.abs(Store.parseMoney(rateInput.value) || 0) : Number(rateInput.value);
         state.usdRate = rate > 0 ? rate : 0;
         state.usdRateUpdatedAt = new Date().toISOString();
         if (!(state.usdRate > 0) && state.currency === 'USD') {
@@ -1832,6 +1950,10 @@
     editId = id || null;
     if (id) {
       const e = state.entries.find((x) => x.id === id);
+      if (!e || e.deleted) {
+        toast(t('entryGone'));
+        return;
+      }
       entryDraft = {
         type: e.type,
         amount: String(toDisplayAmount(e.amount)),
@@ -1896,9 +2018,9 @@
       </div>
       <div class="field">
         <label for="entry-amount">${t('amount')}</label>
-        <input id="entry-amount" class="amount-input" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0" value="${escapeHtml(entryDraft.amount)}" required autofocus enterkeyhint="done" />
+        <input id="entry-amount" class="amount-input" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="${escapeHtml(entryDraft.amount)}" required autofocus enterkeyhint="done" />
         <div class="keypad" id="entry-keypad" dir="ltr">
-          ${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map((key) => `<button type="button" data-key="${key}">${key}</button>`).join('')}
+          ${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map((key) => `<button type="button" data-key="${key}" aria-label="${key === '⌫' ? t('delete') : key}">${key}</button>`).join('')}
         </div>
         <div class="btn-row">
           <button type="button" class="btn" id="repeat-last">${t('repeatLast')}</button>
@@ -1913,7 +2035,7 @@
       <div class="field" id="entry-class-field" style="${entryDraft.type === 'expense' ? '' : 'display:none'}">
         <span class="field-label">${t('classification')}</span>
         <div class="setup-chips" id="entry-class-chips">
-          ${(window.EXPENSE_CLASSES || []).map((c) => `<button type="button" class="setup-chip" data-class="${c.id}" aria-pressed="${entryDraft.classification === c.id ? 'true' : 'false'}">${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</button>`).join('')}
+          ${(window.EXPENSE_CLASSES || []).map((c) => `<button type="button" class="setup-chip" data-class="${c.id}" aria-label="${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}" aria-pressed="${entryDraft.classification === c.id ? 'true' : 'false'}">${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</button>`).join('')}
         </div>
       </div>
       <details class="entry-more" id="entry-more">
@@ -1921,7 +2043,7 @@
         <details class="entry-cat-all" id="entry-cat-all">
           <summary>${t('allCategories')}</summary>
           <label for="entry-cat-search">${t('category')}</label>
-          <input id="entry-cat-search" type="search" placeholder="${t('search')}" />
+          <input id="entry-cat-search" class="touch-field" type="search" placeholder="${t('search')}" />
           <label class="legacy-toggle" for="entry-show-legacy"><input type="checkbox" id="entry-show-legacy" /> ${t('showLegacyCats')}</label>
           <div class="cat-picker" id="entry-cat-list" role="listbox" aria-label="${t('category')}"></div>
         </details>
@@ -1936,7 +2058,10 @@
         <div class="field">
           <span class="field-label">${t('paySplit')}</span>
           <div class="setup-chips" id="entry-pay">
-            ${['cash', 'bank', 'credit'].map((key) => `<button type="button" class="setup-chip" data-pay="${key}" aria-pressed="${entryDraft.payMethod === key ? 'true' : 'false'}">${t(key === 'cash' ? 'payCash' : key === 'bank' ? 'payBank' : 'payCredit')}</button>`).join('')}
+            ${['cash', 'bank', 'credit'].map((key) => {
+              const label = t(key === 'cash' ? 'payCash' : key === 'bank' ? 'payBank' : 'payCredit');
+              return `<button type="button" class="setup-chip" data-pay="${key}" aria-label="${escapeHtml(label)}" aria-pressed="${entryDraft.payMethod === key ? 'true' : 'false'}">${label}</button>`;
+            }).join('')}
           </div>
         </div>
       </details>
@@ -2051,14 +2176,32 @@
 
     const amountInput = $('#entry-amount', root);
     const amountError = $('#entry-amount-error', root);
+    function amountFromField() {
+      const normalized = normalizeAmountInput(amountInput && amountInput.value);
+      return toStoredAmount(normalized || 0);
+    }
+    function validateAmountField() {
+      if (!amountInput) return 0;
+      const normalized = normalizeAmountInput(amountInput.value);
+      if (normalized && normalized !== amountInput.value) amountInput.value = normalized;
+      entryDraft.amount = amountInput.value;
+      const amount = toStoredAmount(normalized || 0);
+      const max = Store.MAX_AMOUNT || 1e9;
+      if (amountInput.value && (!(amount > 0) || amount > max)) {
+        if (amountError) amountError.textContent = amount > max ? t('amountTooLarge') : t('amountPositive');
+        return 0;
+      }
+      if (amountError) amountError.textContent = '';
+      return amount;
+    }
     root.querySelectorAll('#entry-keypad [data-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!amountInput) return;
         const key = btn.dataset.key;
         let value = amountInput.value || '';
         if (key === '⌫') value = value.slice(0, -1);
-        else if (key === '.' && value.includes('.')) return;
-        else value += key;
+        else if ((key === '.' || key === ',') && /[.,]/.test(value)) return;
+        else value += key === ',' ? '.' : key;
         amountInput.value = value;
         entryDraft.amount = value;
         amountInput.dispatchEvent(new Event('input'));
@@ -2094,14 +2237,27 @@
       });
     }
     if (amountInput) {
-      amountInput.addEventListener('input', () => {
-        const amount = Number(amountInput.value);
-        if (amountError) amountError.textContent = amountInput.value && !(amount > 0) ? t('amountPositive') : '';
+      amountInput.addEventListener('input', () => validateAmountField());
+      amountInput.addEventListener('paste', (ev) => {
+        ev.preventDefault();
+        const text = (ev.clipboardData || window.clipboardData).getData('text');
+        const normalized = normalizeAmountInput(text);
+        amountInput.value = normalized;
+        entryDraft.amount = normalized;
+        validateAmountField();
+      });
+      amountInput.addEventListener('blur', () => validateAmountField());
+      amountInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const saveBtn = $('#save-entry', root);
+          if (saveBtn) saveBtn.click();
+        }
       });
     }
 
-    $('#save-entry', root).addEventListener('click', () => {
-      const amount = toStoredAmount(Number($('#entry-amount', root).value));
+    function saveEntryFromForm() {
+      const amount = validateAmountField() || amountFromField();
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
       const classification = entryDraft.type === 'expense' ? (classSel ? classSel.value || '' : entryDraft.classification || '') : '';
@@ -2161,11 +2317,13 @@
         state.classMemory[entryDraft.categoryId] = classification;
         state.classUpdatedAt = new Date().toISOString();
       }
-      persist();
+      if (!persist()) return;
       toast(t('saved'));
       closeModal();
       setView(currentView === 'reports' ? 'home' : currentView);
-    });
+    }
+
+    $('#save-entry', root).addEventListener('click', saveEntryFromForm);
 
     const del = $('#delete-entry', root);
     if (del) {
@@ -2204,13 +2362,15 @@
       action: {
         label: t('undo'),
         onClick: () => {
+          const now = new Date().toISOString();
           const live = state.entries.find((e) => e.id === undoEntry.id);
           if (live) {
             live.deleted = false;
             live.deletedAt = '';
-            live.updatedAt = new Date().toISOString();
+            live.undeletedAt = now;
+            live.updatedAt = now;
           } else {
-            state.entries.push(Object.assign({}, undoEntry, { deleted: false, deletedAt: '', updatedAt: new Date().toISOString() }));
+            state.entries.push(Object.assign({}, undoEntry, { deleted: false, deletedAt: '', undeletedAt: now, updatedAt: now }));
           }
           persist();
           undoEntry = null;
@@ -2248,9 +2408,9 @@
     $$('.lang-switch button[data-lang]').forEach((btn) => {
       btn.addEventListener('click', () => setLang(btn.dataset.lang));
     });
-    $('#history-month').addEventListener('change', renderHistory);
-    $('#history-category').addEventListener('change', renderHistory);
-    if ($('#history-member')) $('#history-member').addEventListener('change', renderHistory);
+    $('#history-month').addEventListener('change', () => { historyPage = 0; renderHistory(); });
+    $('#history-category').addEventListener('change', () => { historyPage = 0; renderHistory(); });
+    if ($('#history-member')) $('#history-member').addEventListener('change', () => { historyPage = 0; renderHistory(); });
     if ($('#report-member')) $('#report-member').addEventListener('change', renderReports);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') closeModal();
@@ -2334,6 +2494,13 @@
     }
   }
 
+  function householdErrorToast(err) {
+    const msg = String((err && (err.message || err.error || err.code)) || err || '');
+    if (/decrypt|passphrase|password|cipher|AES/i.test(msg)) return t('householdBadPass');
+    if (/full|member.?limit|too many/i.test(msg)) return t('householdFull');
+    return t('syncFailed');
+  }
+
   function bindHousehold(root) {
     bindLangSwitch(root);
     const create = $('#household-create', root);
@@ -2351,7 +2518,7 @@
           toast(t('saved'));
           openMorePanel('household');
         } catch (e) {
-          toast(t('syncFailed'));
+          toast(householdErrorToast(e));
         }
       });
     }
@@ -2394,7 +2561,7 @@
           setView(currentView);
           openMorePanel('household');
         } catch (e) {
-          toast(t('syncFailed'));
+          toast(householdErrorToast(e));
         }
       });
     }
@@ -2423,12 +2590,13 @@
     });
     const leave = $('#leave-household', root);
     if (leave) leave.addEventListener('click', async () => {
+      if (!confirm(t('confirmLeaveHousehold'))) return;
       try {
         await window.HouseholdSync.leaveHousehold();
         toast(t('saved'));
         openMorePanel('household');
       } catch (e) {
-        toast(e && e.message === 'creator' ? t('creatorStays') : t('syncFailed'));
+        toast(e && e.message === 'creator' ? t('creatorStays') : householdErrorToast(e));
       }
     });
     root.querySelectorAll('[data-revoke]').forEach((btn) => {
@@ -2740,11 +2908,15 @@
         <div class="onboard-progress setup-progress">${Array.from({ length: steps }, (_, i) => `<span class="${i <= onboardStep ? 'on' : ''}"></span>`).join('')}</div>
         ${body}
         <div class="onboard-actions">
+          ${onboardStep > 0 ? `<button type="button" class="btn ghost" id="onboard-back">${t('onboardBack')}</button>` : ''}
           <button type="button" class="btn ghost" id="onboard-skip">${t('onboardSkip')}</button>
-          <button type="button" class="btn" id="setup-later">${t('setupLater')}</button>
+          <button type="button" class="btn" id="setup-later">${t('setupSkipStep')}</button>
           ${onboardStep < 4 || onboardStep === 6 ? `<button type="button" class="btn primary" id="onboard-next">${onboardStep === 0 ? t('setupStart') : t('onboardNext')}</button>` : ''}
         </div>
       </div>`;
+    try {
+      history.replaceState({ onboard: true, step: onboardStep }, '');
+    } catch (e) { /* ignore */ }
     bindLangSwitch(root);
     root.querySelectorAll('[data-setup-lang]').forEach((btn) => {
       btn.addEventListener('click', () => setLang(btn.dataset.setupLang));
@@ -2811,6 +2983,13 @@
     const create = $('#setup-create', root);
     if (create) create.addEventListener('click', () => { applyQuickStart(draft); finishOnboard(); });
     $('#onboard-skip', root).addEventListener('click', finishOnboard);
+    const back = $('#onboard-back', root);
+    if (back) {
+      back.addEventListener('click', () => {
+        onboardStep = Math.max(0, onboardStep - 1);
+        renderOnboard();
+      });
+    }
     $('#setup-later', root).addEventListener('click', () => {
       if (onboardStep >= 7) {
         applyQuickStart(draft);
@@ -3150,118 +3329,8 @@
     });
   }
 
-  function merchantCategory(text, type) {
-    const hay = String(text || '').toLowerCase();
-    const hit = (window.SETUP_ESTIMATES.merchants || []).find((row) => row.keys.some((key) => hay.includes(String(key).toLowerCase())));
-    if (hit) return hit.categoryId;
-    if (type === 'income' && /זיכוי|משכורת|salary/.test(hay)) return 'm-inc-6af3ee46';
-    return type === 'income' ? 'inc-other' : 'exp-other';
-  }
-
-  function csvDelimiter(line) {
-    const text = String(line || '');
-    let commas = 0;
-    let semis = 0;
-    let tabs = 0;
-    let quoted = false;
-    for (let i = 0; i < text.length; i += 1) {
-      const ch = text[i];
-      if (ch === '"') quoted = !quoted;
-      else if (!quoted && ch === ',') commas += 1;
-      else if (!quoted && ch === ';') semis += 1;
-      else if (!quoted && ch === '\t') tabs += 1;
-    }
-    if (tabs > commas && tabs > semis) return '\t';
-    if (semis > commas) return ';';
-    return ',';
-  }
-
-  function csvCols(line) {
-    const text = String(line || '');
-    const delim = csvDelimiter(text);
-    const cols = [];
-    let cur = '';
-    let quoted = false;
-    for (let i = 0; i < text.length; i += 1) {
-      const ch = text[i];
-      if (ch === '"') {
-        if (quoted && text[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else quoted = !quoted;
-        continue;
-      }
-      if (!quoted && ch === delim) {
-        cols.push(cur.trim());
-        cur = '';
-        continue;
-      }
-      cur += ch;
-    }
-    cols.push(cur.trim());
-    return cols;
-  }
-
-  function csvMoney(raw) {
-    let text = String(raw || '').trim().replace(/[₪$\s]/g, '');
-    if (!text) return null;
-    const wrapped = /^\(.*\)$/.test(text);
-    const negative = wrapped || text.startsWith('-') || text.endsWith('-');
-    text = text.replace(/[()]/g, '').replace(/^-/, '').replace(/-$/, '');
-    const lastComma = text.lastIndexOf(',');
-    const lastDot = text.lastIndexOf('.');
-    if (lastComma >= 0 && lastDot >= 0) {
-      text = lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
-    } else if (lastComma >= 0) {
-      const frac = text.length - lastComma - 1;
-      text = frac === 1 || frac === 2 ? text.replace(',', '.') : text.replace(/,/g, '');
-    }
-    if (!/^\d+(\.\d+)?$/.test(text)) return null;
-    const n = Number(text);
-    if (!Number.isFinite(n) || n === 0) return null;
-    return negative ? -n : n;
-  }
-
   function parseBankCsv(text) {
-    const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    let header = null;
-    return lines.map((line) => {
-      const cols = csvCols(line);
-      const joined = cols.join(' ').toLowerCase();
-      if (!header && /תאריך|date|סכום|amount|חובה|זכות|debit|credit/.test(joined) && cols.every((col) => csvMoney(col) == null)) {
-        header = cols.map((col) => col.toLowerCase());
-        return null;
-      }
-      const date = cols.map((col) => Store.normalizeImportedDate(col)).find(Boolean) || todayISO();
-      const merchant = cols.filter((col) => col && !Store.normalizeImportedDate(col) && csvMoney(col) == null).join(' ');
-      let amount = null;
-      let type = 'expense';
-      if (header) {
-        const creditAt = header.findIndex((col) => /זכות|credit/.test(col));
-        const debitAt = header.findIndex((col) => /חובה|debit/.test(col));
-        const amountAt = header.findIndex((col) => /סכום|amount/.test(col));
-        const credit = creditAt >= 0 ? csvMoney(cols[creditAt]) : null;
-        const debit = debitAt >= 0 ? csvMoney(cols[debitAt]) : null;
-        if (credit) {
-          amount = Math.abs(credit);
-          type = 'income';
-        } else if (debit) {
-          amount = Math.abs(debit);
-          type = 'expense';
-        } else if (amountAt >= 0) {
-          amount = csvMoney(cols[amountAt]);
-          type = amount > 0 ? 'income' : 'expense';
-          amount = amount == null ? null : Math.abs(amount);
-        }
-      } else {
-        const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null && Math.abs(n) < 1000000);
-        amount = moneyCols.length >= 2 ? moneyCols[moneyCols.length - 2] : (moneyCols[0] == null ? null : moneyCols[0]);
-        type = amount > 0 && /זיכוי|משכורת|salary|credit/i.test(merchant) ? 'income' : 'expense';
-        amount = amount == null ? null : Math.abs(amount);
-      }
-      if (!amount) return null;
-      return { date, amount, merchant, type, categoryId: merchantCategory(merchant, type) };
-    }).filter(Boolean);
+    return Store.parseBankCsv(text);
   }
 
   function renderCsv() {
@@ -3270,36 +3339,51 @@
       <textarea id="csv-paste" rows="6"></textarea>
       <label class="btn block" for="csv-file">${t('importFile')}<input id="csv-file" type="file" accept=".csv,text/csv" class="sr-only" /></label>
       <div id="csv-preview" class="stack"></div>
+      <p class="muted" id="csv-stats"></p>
       <button type="button" class="btn primary block" id="csv-import">${t('csvImport')}</button>`;
   }
 
   function bindCsv(root) {
     let rows = [];
+    let skipped = 0;
     const paint = () => {
       const box = $('#csv-preview', root);
-      box.innerHTML = rows.slice(0, 12).map((row) => `<div class="kv"><span>${escapeHtml(row.date)} · ${escapeHtml(row.merchant || catName(row.categoryId))}</span><strong>${moneyText(row.amount)}</strong></div>`).join('');
+      const stats = $('#csv-stats', root);
+      box.innerHTML = rows.slice(0, 12).map((row) => `<div class="kv"><span>${escapeHtml(row.date)} · ${escapeHtml(row.merchant || row.note || catName(row.categoryId))} · ${row.type === 'income' ? t('quickIncome') : t('quickExpense')}</span><strong>${moneyText(row.amount)}</strong></div>`).join('');
+      if (stats) stats.textContent = t('importSummary').replace('{ok}', String(rows.length)).replace('{skip}', String(skipped));
     };
-    $('#csv-paste', root).addEventListener('input', (ev) => { rows = parseBankCsv(ev.target.value); paint(); });
+    $('#csv-paste', root).addEventListener('input', (ev) => {
+      rows = parseBankCsv(ev.target.value);
+      skipped = rows.skipped || 0;
+      paint();
+    });
     $('#csv-file', root).addEventListener('change', async (ev) => {
       const file = ev.target.files && ev.target.files[0];
-      if (file) { rows = parseBankCsv(await file.text()); paint(); }
+      if (file) {
+        rows = parseBankCsv(await file.text());
+        skipped = rows.skipped || 0;
+        paint();
+      }
     });
     $('#csv-import', root).addEventListener('click', () => {
-      const now = new Date().toISOString();
-      rows.forEach((row) => {
-        const entry = { id: Store.uid(), type: row.type, categoryId: row.categoryId, amount: row.amount, date: row.date, note: row.merchant, createdAt: now, updatedAt: now };
+      if (!rows.length) {
+        toast(t('importSummary').replace('{ok}', '0').replace('{skip}', String(skipped || 0)));
+        return;
+      }
+      const entries = Store.bankRowsToEntries(rows);
+      entries.forEach((entry) => {
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
         state.entries.push(entry);
       });
-      persist();
-      toast(t('saved'));
+      if (!persist()) return;
+      toast(t('importSummary').replace('{ok}', String(entries.length)).replace('{skip}', String(skipped)));
       closeModal();
       setView('history');
     });
   }
 
   function finishOnboard() {
-    localStorage.setItem(ONBOARD_KEY, '1');
+    storageSet(ONBOARD_KEY, '1');
     const root = $('#onboard');
     if (root) {
       root.classList.add('hidden');
@@ -3581,8 +3665,218 @@
     return false;
   }
 
+  function renderLearn() {
+    const cards = window.MESILA_LEARN || [];
+    if (!cards.length) return `<div class="empty">${t('noEntries')}</div>`;
+    return `<p class="muted">${t('learnHint')}</p>
+      <div class="stack learn-stack">${cards.map((card, idx) => `
+        <button type="button" class="learn-card" data-learn="${idx}" aria-expanded="false">
+          <strong>${escapeHtml(state.lang === 'ru' ? card.ruTitle : card.heTitle)}</strong>
+          <span class="learn-body hidden">${escapeHtml(state.lang === 'ru' ? card.ru : card.he)}</span>
+        </button>`).join('')}</div>`;
+  }
+
+  function bindLearn(root) {
+    root.querySelectorAll('[data-learn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const body = btn.querySelector('.learn-body');
+        const open = body && body.classList.contains('hidden');
+        root.querySelectorAll('.learn-body').forEach((el) => el.classList.add('hidden'));
+        root.querySelectorAll('[data-learn]').forEach((el) => el.setAttribute('aria-expanded', 'false'));
+        if (open && body) {
+          body.classList.remove('hidden');
+          btn.setAttribute('aria-expanded', 'true');
+        }
+      });
+    });
+  }
+
+  function renderExercises() {
+    const classify = window.MESILA_CLASSIFY_EXERCISE || [];
+    const wants = [
+      { id: 'bread', he: 'לחם לשבת', ru: 'Хлеб на шабат', answer: 'need' },
+      { id: 'phone', he: 'טלפון חדש כי יצא דגם', ru: 'Новый телефон из‑за модели', answer: 'want' },
+      { id: 'rent', he: 'שכר דירה', ru: 'Аренда', answer: 'need' },
+      { id: 'toys', he: 'צעצוע נוסף לילד', ru: 'Ещё одна игрушка', answer: 'want' },
+      { id: 'med', he: 'תרופה לילד', ru: 'Лекарство ребёнку', answer: 'need' },
+      { id: 'cafe', he: 'קפה במכולת בהקפה', ru: 'Кофе в долг в лавке', answer: 'want' },
+    ];
+    const questions = window.MESILA_QUESTIONS || [];
+    const checklist = window.MESILA_CHECKLIST || [];
+    const classLabels = {
+      fixed: t('classFixed'),
+      variable: t('classVariable'),
+      ongoing: t('classOngoing'),
+      yearly: t('classYearly'),
+    };
+    return `
+      <div class="stack">
+        <section class="panel" style="box-shadow:none;margin:0">
+          <h3>${t('wantsNeedsTitle')}</h3>
+          <p class="muted">${t('wantsNeedsHint')}</p>
+          <div class="stack" id="wants-exercise">${wants.map((row) => `
+            <div class="exercise-row" data-want="${row.id}" data-answer="${row.answer}">
+              <strong>${escapeHtml(state.lang === 'ru' ? row.ru : row.he)}</strong>
+              <div class="setup-chips">
+                <button type="button" class="setup-chip" data-pick="need" aria-label="${t('needLabel')}">${t('needLabel')}</button>
+                <button type="button" class="setup-chip" data-pick="want" aria-label="${t('wantLabel')}">${t('wantLabel')}</button>
+              </div>
+              <div class="field-error" data-feedback aria-live="polite"></div>
+            </div>`).join('')}</div>
+        </section>
+        <section class="panel" style="box-shadow:none;margin:0">
+          <h3>${t('classifyTitle')}</h3>
+          <p class="muted">${t('classifyHint')}</p>
+          <div class="stack" id="classify-exercise">${classify.map((row) => `
+            <div class="exercise-row" data-classify="${row.id}" data-answer="${row.answer}">
+              <strong>${escapeHtml(state.lang === 'ru' ? row.ru : row.he)}</strong>
+              <div class="setup-chips">
+                ${Object.keys(classLabels).map((key) => `<button type="button" class="setup-chip" data-pick="${key}" aria-label="${escapeHtml(classLabels[key])}">${escapeHtml(classLabels[key])}</button>`).join('')}
+              </div>
+              <div class="field-error" data-feedback aria-live="polite"></div>
+            </div>`).join('')}</div>
+        </section>
+        <section class="panel" style="box-shadow:none;margin:0">
+          <h3>${t('docsChecklistTitle')}</h3>
+          <div class="stack" id="mesila-checklist">${checklist.map((group) => `
+            <div>
+              <strong>${escapeHtml(state.lang === 'ru' ? group.groupRu : group.groupHe)}</strong>
+              ${(group.items || []).map((item) => {
+                const checked = !!(state.mesilaDocs && state.mesilaDocs[item.id]);
+                return `<label class="legacy-toggle"><input type="checkbox" data-doc="${escapeHtml(item.id)}" ${checked ? 'checked' : ''} /> ${escapeHtml(state.lang === 'ru' ? item.ru : item.he)}</label>`;
+              }).join('')}
+            </div>`).join('')}</div>
+        </section>
+        <section class="panel" style="box-shadow:none;margin:0">
+          <h3>${t('mesilaQuestionsTitle')}</h3>
+          <div class="stack">${questions.map((q) => {
+            const val = state.mesilaAnswers && state.mesilaAnswers[q.id];
+            return `<div class="exercise-row" data-q="${escapeHtml(q.id)}">
+              <strong>${escapeHtml(state.lang === 'ru' ? q.ru : q.he)}</strong>
+              <div class="setup-chips">
+                <button type="button" class="setup-chip" data-ans="yes" aria-pressed="${val === 'yes' ? 'true' : 'false'}">${t('debtsYes')}</button>
+                <button type="button" class="setup-chip" data-ans="no" aria-pressed="${val === 'no' ? 'true' : 'false'}">${t('debtsNo')}</button>
+              </div>
+            </div>`;
+          }).join('')}</div>
+        </section>
+      </div>`;
+  }
+
+  function bindExercises(root) {
+    root.querySelectorAll('[data-want], [data-classify]').forEach((row) => {
+      row.querySelectorAll('[data-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ok = btn.dataset.pick === row.dataset.answer;
+          const feedback = row.querySelector('[data-feedback]');
+          if (feedback) feedback.textContent = ok ? t('exerciseCorrect') : t('exerciseRetry');
+          row.querySelectorAll('[data-pick]').forEach((chip) => chip.setAttribute('aria-pressed', chip === btn ? 'true' : 'false'));
+        });
+      });
+    });
+    root.querySelectorAll('[data-doc]').forEach((input) => {
+      input.addEventListener('change', () => {
+        state.mesilaDocs = state.mesilaDocs || {};
+        state.mesilaDocs[input.dataset.doc] = !!input.checked;
+        state.mesilaDocsUpdatedAt = new Date().toISOString();
+        persist({ settings: true });
+      });
+    });
+    root.querySelectorAll('[data-q]').forEach((row) => {
+      row.querySelectorAll('[data-ans]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mesilaAnswers = state.mesilaAnswers || {};
+          state.mesilaAnswers[row.dataset.q] = btn.dataset.ans;
+          state.mesilaAnswersUpdatedAt = new Date().toISOString();
+          row.querySelectorAll('[data-ans]').forEach((chip) => chip.setAttribute('aria-pressed', chip === btn ? 'true' : 'false'));
+          persist({ settings: true });
+        });
+      });
+    });
+  }
+
+  function renderForms() {
+    const incomeLines = [
+      { id: 'inc-husband', he: 'שכר / הכנסה – בעל', ru: 'Зарплата / доход — муж' },
+      { id: 'inc-wife', he: 'שכר / הכנסה – אשה', ru: 'Зарплата / доход — жена' },
+      { id: 'inc-kids', he: 'קצבת ילדים', ru: 'Детское пособие' },
+      { id: 'inc-other', he: 'מקור אחר', ru: 'Другой источник' },
+    ];
+    const expenseLines = [
+      { id: 'exp-housing', he: 'דיור', ru: 'Жильё' },
+      { id: 'exp-food', he: 'מזון', ru: 'Еда' },
+      { id: 'exp-tuition', he: 'שכר לימוד', ru: 'Учёба' },
+      { id: 'exp-utilities', he: 'חשבונות שוטפים', ru: 'Текущие счета' },
+      { id: 'exp-transport', he: 'תחבורה', ru: 'Транспорт' },
+      { id: 'exp-other', he: 'אחר', ru: 'Прочее' },
+    ];
+    const yearlyLines = [
+      { id: 'yr-pesach', he: 'פסח (תוספת)', ru: 'Песах (сверх обычного)' },
+      { id: 'yr-tishrei', he: 'חגי תשרי (תוספת)', ru: 'Тишрей (сверх обычного)' },
+      { id: 'yr-summer', he: 'קיץ / בין הזמנים', ru: 'Лето / каникулы' },
+      { id: 'yr-school', he: 'תחילת שנה', ru: 'Начало учебного года' },
+    ];
+    const forms = state.mesilaForms || {};
+    const lineHtml = (lines, prefix) => lines.map((line) => {
+      const val = forms[`${prefix}:${line.id}`] || '';
+      return `<div class="field"><label for="form-${prefix}-${line.id}">${escapeHtml(state.lang === 'ru' ? line.ru : line.he)}</label>
+        <input id="form-${prefix}-${line.id}" class="touch-field" type="text" inputmode="decimal" data-form="${prefix}:${line.id}" value="${escapeHtml(String(val))}" /></div>`;
+    }).join('');
+    return `
+      <p class="muted">${t('formsHint')}</p>
+      <div class="print-forms" id="mesila-forms">
+        <section class="panel printable-form">
+          <h3>${t('formMonthly')}</h3>
+          <h4>${t('income')}</h4>
+          ${lineHtml(incomeLines, 'm-inc')}
+          <h4>${t('expenses')}</h4>
+          ${lineHtml(expenseLines, 'm-exp')}
+        </section>
+        <section class="panel printable-form">
+          <h3>${t('formYearly')}</h3>
+          ${lineHtml(yearlyLines, 'y')}
+        </section>
+        <section class="panel printable-form">
+          <h3>${t('formTrack')}</h3>
+          <div class="field"><label for="form-track-notes">${t('note')}</label>
+            <textarea id="form-track-notes" class="touch-field" rows="4" data-form="track:notes">${escapeHtml(forms['track:notes'] || '')}</textarea></div>
+        </section>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn primary block" id="forms-save">${t('save')}</button>
+        <button type="button" class="btn block" id="forms-print">${t('printForms')}</button>
+      </div>`;
+  }
+
+  function bindForms(root) {
+    const saveForms = () => {
+      state.mesilaForms = state.mesilaForms || {};
+      root.querySelectorAll('[data-form]').forEach((input) => {
+        const key = input.dataset.form;
+        if (input.tagName === 'TEXTAREA') state.mesilaForms[key] = input.value || '';
+        else {
+          const normalized = normalizeAmountInput(input.value);
+          state.mesilaForms[key] = normalized;
+          if (normalized) input.value = normalized;
+        }
+      });
+      state.mesilaFormsUpdatedAt = new Date().toISOString();
+      if (!persist({ settings: true })) return false;
+      return true;
+    };
+    $('#forms-save', root).addEventListener('click', () => {
+      if (saveForms()) toast(t('saved'));
+    });
+    $('#forms-print', root).addEventListener('click', () => {
+      saveForms();
+      document.body.classList.add('printing-forms');
+      window.print();
+      setTimeout(() => document.body.classList.remove('printing-forms'), 500);
+    });
+  }
+
   function maybeShowOnboard() {
-    if (localStorage.getItem(ONBOARD_KEY) === '1') return;
+    if (storageGet(ONBOARD_KEY) === '1') return;
     if (hasSavedHouseholdData()) return;
     if (location.hash && location.hash.includes('join=')) return;
     if ($('#household-join')) return;
@@ -3591,24 +3885,39 @@
   }
 
   function init() {
-    applyTheme();
+    try {
+      applyTheme();
+    } catch (e) {
+      console.warn('theme init failed', e);
+    }
+    paintStorageBanner();
     applyDir();
     renderStaticLabels();
     bindGlobal();
+    window.addEventListener('popstate', () => {
+      const root = $('#onboard');
+      if (!root || root.classList.contains('hidden')) return;
+      if (onboardStep > 0) {
+        onboardStep -= 1;
+        renderOnboard();
+      } else {
+        finishOnboard();
+      }
+    });
     const homeAdd = $('#home-add');
     if (homeAdd) homeAdd.addEventListener('click', () => openEntryModal(null));
     const themeBtn = $('#theme-toggle');
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
         const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
-        localStorage.setItem(THEME_KEY, next);
+        storageSet(THEME_KEY, next);
         applyTheme();
       });
       themeBtn.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
-        const on = localStorage.getItem(TEXT_KEY) === '1';
-        if (on) localStorage.removeItem(TEXT_KEY);
-        else localStorage.setItem(TEXT_KEY, '1');
+        const on = storageGet(TEXT_KEY) === '1';
+        if (on) storageRemove(TEXT_KEY);
+        else storageSet(TEXT_KEY, '1');
         applyTheme();
         toast(t('largeText'));
       });
