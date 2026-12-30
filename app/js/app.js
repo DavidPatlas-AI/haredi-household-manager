@@ -134,8 +134,27 @@
     return String(Math.round(v * 100) / 100);
   }
 
+  function moneyFieldAttrs(stored) {
+    const amount = Number(stored) || 0;
+    const shown = moneyFieldValue(amount);
+    return `value="${escapeHtml(shown)}" data-stored="${escapeHtml(String(amount))}" data-shown="${escapeHtml(shown)}"`;
+  }
+
   function readMoneyField(raw) {
     return toStoredAmount(Number(raw) || 0);
+  }
+
+  function readMoneyInput(input) {
+    if (!input) return 0;
+    if (input.dataset && input.dataset.shown != null && String(input.value) === String(input.dataset.shown)) {
+      return Number(input.dataset.stored) || 0;
+    }
+    return readMoneyField(input.value);
+  }
+
+  function readNamedMoney(form, name) {
+    const input = form && form.querySelector(`[name="${name}"]`);
+    return input ? readMoneyInput(input) : 0;
   }
 
   function moneyText(n) {
@@ -946,17 +965,20 @@
       const plan = state.holidays.find((x) => x.id === h.id && Number(x.year) === year)
         || state.holidays.find((x) => x.id === h.id && Number(x.year) === gregYear)
         || { planned: 0 };
+      const yearlyKey = yearlyKeyForHoliday(h.id);
+      const choice = yearlyKey && window.BudgetGuide ? window.BudgetGuide.yearlyChoice(state, yearlyKey) : null;
+      const planned = choice ? (choice.on ? choice.amount : 0) : (Number(plan.planned) || 0);
       const catIds = window.holidayCategoryIds ? window.holidayCategoryIds(h) : new Set([h.categoryId]);
       const actual = liveList()
         .filter((e) => e.type === 'expense' && catIds.has(e.categoryId) && hebrewYearOf(e.date) === year)
         .reduce((s, e) => s + Number(e.amount), 0);
-      const rem = Number(plan.planned || 0) - actual;
-      const pct = plan.planned ? Math.min(100, Math.round((actual / plan.planned) * 100)) : 0;
+      const rem = planned - actual;
+      const pct = planned ? Math.min(100, Math.round((actual / planned) * 100)) : 0;
       return `<div class="panel" style="box-shadow:none;margin:0">
-        <div class="row-between"><strong>${state.lang === 'ru' ? h.ru : h.he}</strong><span class="badge">${year}</span></div>
+        <div class="row-between"><strong>${state.lang === 'ru' ? h.ru : h.he}</strong><span class="badge">${choice && !choice.on ? t('holidayOff') : year}</span></div>
         <div class="field" style="margin-top:10px">
           <label>${t('planned')}</label>
-          <input type="number" min="0" inputmode="decimal" data-holiday="${escapeHtml(h.id)}" value="${escapeHtml(moneyFieldValue(Number(plan.planned) || 0))}" />
+          <input type="number" min="0" inputmode="decimal" data-holiday="${escapeHtml(h.id)}" data-shown-amount="${escapeHtml(String(planned))}" ${moneyFieldAttrs(planned)} />
         </div>
         <div class="kv"><span>${t('actual')}</span><strong>${money(actual)}</strong></div>
         <div class="kv"><span>${t('remaining')}</span><strong>${money(rem)}</strong></div>
@@ -977,9 +999,13 @@
           row = { id, categoryId: preset.categoryId, year, planned: 0 };
           state.holidays.push(row);
         }
-        row.planned = Math.max(0, readMoneyField(input.value));
+        const nextAmount = Math.max(0, readMoneyInput(input));
+        const shownAmount = Number(input.dataset.shownAmount);
+        const unchanged = Number.isFinite(shownAmount) && Math.abs(nextAmount - shownAmount) < 0.001;
         row.categoryId = preset.categoryId;
         row.year = year;
+        if (unchanged) return;
+        row.planned = nextAmount;
         row.updatedAt = new Date().toISOString();
         const yearlyKey = yearlyKeyForHoliday(id);
         if (yearlyKey) syncYearlyAmount(yearlyKey, row.planned, row.updatedAt, false);
@@ -1043,7 +1069,7 @@
     root.querySelectorAll('[data-gemach]').forEach((card) => {
       const id = card.dataset.gemach;
       $('[data-repay]', card).addEventListener('click', () => {
-        const amount = readMoneyField($('[data-repay-amount]', card).value);
+        const amount = readMoneyInput($('[data-repay-amount]', card));
         const g = state.gemachs.find((x) => x.id === id);
         const paid = (g.repayments || []).reduce((s, r) => s + Number(r.amount), 0);
         const remaining = Number(g.amount) - paid;
@@ -1094,7 +1120,7 @@
           ${g.targetDate ? `<div class="kv"><span>${t('goalDate')}</span><strong>${escapeHtml(g.targetDate)}</strong></div>` : ''}
           ${goalMonthly(g) ? `<div class="kv"><span>${t('goalMonthly')}</span><strong>${money(goalMonthly(g))}</strong></div>` : ''}
           <div class="progress"><span style="width:${pct}%"></span></div>
-          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${escapeHtml(moneyFieldValue(Number(g.saved) || 0))}" data-goal-saved /></div>
+          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" ${moneyFieldAttrs(Number(g.saved) || 0)} data-goal-saved /></div>
           <div class="btn-row">
             <button type="button" class="btn primary" data-save-goal>${t('save')}</button>
             <button type="button" class="btn danger" data-del-goal>${t('delete')}</button>
@@ -1132,7 +1158,7 @@
       const id = card.dataset.goal;
       $('[data-save-goal]', card).addEventListener('click', () => {
         const g = state.goals.find((x) => x.id === id);
-        g.saved = readMoneyField($('[data-goal-saved]', card).value);
+        g.saved = readMoneyInput($('[data-goal-saved]', card));
         g.updatedAt = new Date().toISOString();
         persist();
         toast(t('saved'));
@@ -1162,7 +1188,7 @@
         return `<div class="panel" style="box-shadow:none;margin:0">
           <div class="row-between"><strong>${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</strong>${over ? `<span class="badge warn">${t('overdue')}</span>` : ''}</div>
           <div class="kv"><span>${t('limitUsed')}</span><strong>${money(used)}</strong></div>
-          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${escapeHtml(c.id)}" value="${escapeHtml(limit === '' ? '' : moneyFieldValue(Number(limit) || 0))}" placeholder="0" /></div>
+          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${escapeHtml(c.id)}" ${limit === '' ? 'value=""' : moneyFieldAttrs(Number(limit) || 0)} placeholder="0" /></div>
         </div>`;
       })
       .join('')}<button type="button" class="btn primary block" id="save-limits">${t('save')}</button></div>`;
@@ -1171,7 +1197,7 @@
   function bindLimits(root) {
     $('#save-limits', root).addEventListener('click', () => {
       root.querySelectorAll('[data-limit]').forEach((input) => {
-        const v = readMoneyField(input.value);
+        const v = readMoneyInput(input);
         if (!v) delete state.limits[input.dataset.limit];
         else state.limits[input.dataset.limit] = v;
       });
@@ -1248,14 +1274,14 @@
     return `
       <form id="funds-form" class="stack">
         <div class="field"><label>${t('yearlyFund')}</label>
-          <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.yearlyMonthly || 0))}" /></div>
+          <input name="yearlyMonthly" type="number" min="0" step="0.01" ${moneyFieldAttrs(funds.yearlyMonthly || 0)} /></div>
         <div class="field"><label>${t('fundBalance')}</label>
-          <input name="yearlySetAside" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.yearlySetAside || 0))}" /></div>
+          <input name="yearlySetAside" type="number" min="0" step="0.01" ${moneyFieldAttrs(funds.yearlySetAside || 0)} /></div>
         <p class="muted">${t('fundHint')}</p>
         <div class="field"><label>${t('multiYearFund')}</label>
-          <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.multiYearMonthly || 0))}" /></div>
+          <input name="multiYearMonthly" type="number" min="0" step="0.01" ${moneyFieldAttrs(funds.multiYearMonthly || 0)} /></div>
         <div class="field"><label>${t('reserveFund')}</label>
-          <input name="reserveMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.reserveMonthly || 0))}" /></div>
+          <input name="reserveMonthly" type="number" min="0" step="0.01" ${moneyFieldAttrs(funds.reserveMonthly || 0)} /></div>
         <p class="muted">${t('mesilaNoteYearly')}</p>
         <button type="submit" class="btn primary block">${t('save')}</button>
       </form>`;
@@ -1266,10 +1292,10 @@
       ev.preventDefault();
       const fd = new FormData(ev.target);
       state.funds = {
-        yearlyMonthly: Math.max(0, readMoneyField(fd.get('yearlyMonthly'))),
-        multiYearMonthly: Math.max(0, readMoneyField(fd.get('multiYearMonthly'))),
-        reserveMonthly: Math.max(0, readMoneyField(fd.get('reserveMonthly'))),
-        yearlySetAside: Math.max(0, readMoneyField(fd.get('yearlySetAside'))),
+        yearlyMonthly: Math.max(0, readNamedMoney(ev.target, 'yearlyMonthly')),
+        multiYearMonthly: Math.max(0, readNamedMoney(ev.target, 'multiYearMonthly')),
+        reserveMonthly: Math.max(0, readNamedMoney(ev.target, 'reserveMonthly')),
+        yearlySetAside: Math.max(0, readNamedMoney(ev.target, 'yearlySetAside')),
         yearlyDepositMonth: (state.funds && state.funds.yearlyDepositMonth) || '',
       };
       persist({ settings: 'funds' });
@@ -1398,7 +1424,7 @@
         <div class="kv"><span>${t('liabilitiesTitle')}</span><strong class="money" dir="ltr">${moneyText(m.liabilitiesTotal)}</strong></div>
         <div class="kv"><span>${t('netWorth')}</span><strong class="money" dir="ltr">${moneyText(m.netWorth)}</strong></div>
         <div class="field" style="margin-top:10px"><label>${t('mortgageBalance')}</label>
-          <input id="mortgage-balance" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(state.mortgageBalance || 0))}" /></div>
+          <input id="mortgage-balance" type="number" min="0" step="0.01" ${moneyFieldAttrs(state.mortgageBalance || 0)} /></div>
         <button type="button" class="btn primary block" id="save-mortgage">${t('save')}</button>
       </div>
       <h3>${t('debtsTitle')}</h3>
@@ -1442,7 +1468,7 @@
     const saveMortgage = $('#save-mortgage', root);
     if (saveMortgage) {
       saveMortgage.addEventListener('click', () => {
-        state.mortgageBalance = Math.max(0, readMoneyField($('#mortgage-balance', root).value));
+        state.mortgageBalance = Math.max(0, readMoneyInput($('#mortgage-balance', root)));
         persist({ settings: 'mortgage' });
         toast(t('saved'));
         openMorePanel('debts');
@@ -1577,6 +1603,7 @@
         const row = state.recurring.find((r) => r.id === id);
         if (row) {
           row.deleted = true;
+          row.userDeleted = true;
           row.updatedAt = new Date().toISOString();
         }
         persist();
@@ -2256,7 +2283,6 @@
         <p class="${needsInvite ? 'rejoin-line' : 'muted'}" id="rejoin-line">${needsInvite ? t('rejoinLine') : foreignInvite || inviteOpen ? t('joinHousehold') : t('householdIntro')}</p>
         ${needsInvite ? `<p class="muted">${t('rejoinExplain')}</p>` : ''}
         ${foreignInvite ? `<div class="warn-callout" id="join-other-warn">${t('joinOtherWarn')}</div>` : ''}
-        ${needsInvite ? `<button type="button" class="btn primary block rejoin-cta" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
         ${showCreate ? `<form id="household-create" class="stack">
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleHusband'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
@@ -2327,18 +2353,6 @@
         } catch (e) {
           toast(t('syncFailed'));
         }
-      });
-    }
-    const rejoin = $('#rejoin-invite', root);
-    if (rejoin) {
-      rejoin.addEventListener('click', () => {
-        const invite = window.HouseholdSync.parseInvite(location.hash);
-        if (invite) {
-          handleInviteLink();
-          return;
-        }
-        const input = $('#household-join input[name="invite"]', root);
-        if (input) input.focus();
       });
     }
     const join = $('#household-join', root);
@@ -2866,7 +2880,6 @@
     state.setup.answers.yearly[key] = value > 0;
     state.setup.answersAt = state.setup.answersAt || {};
     state.setup.answersAt['yearly.' + key] = stamp;
-    state.setup.updatedAt = stamp;
   }
 
   function earnerIncomeAsk(who) {
@@ -2881,8 +2894,10 @@
     (state.recurring || []).forEach((row) => {
       if (!row || row.categoryId !== categoryId) return;
       if (String(row.id).indexOf('setup-rec-') !== 0) return;
-      if (row.deleted && amount > 0) return;
+      if (row.deleted && row.userDeleted && amount > 0) return;
       if (amount > 0) {
+        row.deleted = false;
+        row.userDeleted = false;
         row.amount = amount;
       } else {
         row.deleted = true;
@@ -3071,6 +3086,7 @@
         }
         state.setup.confirmed = state.setup.confirmed || {};
         state.setup.confirmed['year:' + key] = true;
+        state.setup.updatedAt = now;
         persist();
         openMorePanel('yearly');
       });
@@ -3239,7 +3255,9 @@
         }
       } else {
         const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null && Math.abs(n) < 1000000);
-        amount = moneyCols.length > 1 ? moneyCols[0] : (moneyCols[0] == null ? null : moneyCols[0]);
+        const usable = moneyCols.filter((n) => !(Number.isInteger(Math.abs(n)) && Math.abs(n) >= 100000));
+        const amounts = usable.length ? usable : moneyCols;
+        amount = amounts.length >= 2 ? amounts[amounts.length - 2] : (amounts[0] == null ? null : amounts[0]);
         type = amount > 0 && /זיכוי|משכורת|salary|credit/i.test(merchant) ? 'income' : 'expense';
         amount = amount == null ? null : Math.abs(amount);
       }

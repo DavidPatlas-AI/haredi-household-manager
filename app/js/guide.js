@@ -116,20 +116,37 @@
   }
 
   const HEBREW_YEARLY = { kislev: true, tubishvat: true, pesach: true, lagbaomer: true, sukkot: true };
+  const HEBREW_MONTHS = ['Tishri', 'Heshvan', 'Kislev', 'Tevet', 'Shevat', 'Adar', 'Adar I', 'Adar II', 'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul'];
+  let hebrewFormatter = null;
+  const hebrewPartMemo = {};
+  const hebrewNextMemo = {};
 
   function hebrewParts(iso) {
+    const key = String(iso || '');
+    if (hebrewPartMemo[key]) return hebrewPartMemo[key];
     try {
-      const parts = new Intl.DateTimeFormat('en-u-ca-hebrew', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        timeZone: 'UTC',
-      }).formatToParts(new Date(String(iso) + 'T12:00:00Z'));
+      if (!hebrewFormatter) {
+        hebrewFormatter = new Intl.DateTimeFormat('en-u-ca-hebrew', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          timeZone: 'UTC',
+        });
+      }
+      const parts = hebrewFormatter.formatToParts(new Date(key + 'T12:00:00Z'));
       const pick = (type) => {
         const hit = parts.find((part) => part.type === type);
         return hit ? hit.value : '';
       };
-      return { day: Number(pick('day')), month: pick('month') };
+      const month = pick('month');
+      const parsed = {
+        day: Number(pick('day')),
+        month,
+        year: Number(pick('year')),
+        monthIndex: HEBREW_MONTHS.indexOf(month),
+      };
+      hebrewPartMemo[key] = parsed;
+      return parsed;
     } catch (err) {
       return null;
     }
@@ -141,15 +158,61 @@
     return date.toISOString().slice(0, 10);
   }
 
-  function nextHebrewOccurrence(seedIso, today) {
-    const target = hebrewParts(seedIso);
-    if (!target || !target.month || !target.day) return nextOccurrence(seedIso, today);
-    for (let i = 0; i < 420; i += 1) {
-      const iso = shiftIso(today, i);
+  function hebrewMonthDay(parts) {
+    if (!parts || parts.monthIndex < 0) return -1;
+    return parts.monthIndex * 40 + parts.day;
+  }
+
+  function windowMayHold(startParts, endParts, target) {
+    const targetDay = hebrewMonthDay(target);
+    const startDay = hebrewMonthDay(startParts);
+    const endDay = hebrewMonthDay(endParts);
+    if (targetDay < 0 || startDay < 0 || endDay < 0) return true;
+    if (startParts.year === endParts.year) return targetDay >= startDay && targetDay <= endDay;
+    return targetDay >= startDay || targetDay <= endDay;
+  }
+
+  function scanHebrewDate(fromIso, toIso, target) {
+    let iso = fromIso;
+    while (iso <= toIso) {
       const parts = hebrewParts(iso);
       if (parts && parts.month === target.month && parts.day === target.day) return iso;
+      iso = shiftIso(iso, 1);
     }
-    return nextOccurrence(seedIso, today);
+    return '';
+  }
+
+  function nextHebrewOccurrence(seedIso, today) {
+    const memoKey = String(seedIso || '') + '|' + String(today || '');
+    if (hebrewNextMemo[memoKey]) return hebrewNextMemo[memoKey];
+    const target = hebrewParts(seedIso);
+    if (!target || !target.month || !target.day) {
+      const missing = nextOccurrence(seedIso, today);
+      hebrewNextMemo[memoKey] = missing;
+      return missing;
+    }
+    const todayParts = hebrewParts(today);
+    if (todayParts && todayParts.month === target.month && todayParts.day === target.day) {
+      hebrewNextMemo[memoKey] = today;
+      return today;
+    }
+    let windowStart = today;
+    for (let step = 0; step < 16; step += 1) {
+      const windowEnd = shiftIso(windowStart, 32);
+      if (windowMayHold(hebrewParts(windowStart), hebrewParts(windowEnd), target) || step === 15) {
+        const found = scanHebrewDate(windowStart, windowEnd, target);
+        if (found && found >= today) {
+          hebrewNextMemo[memoKey] = found;
+          return found;
+        }
+      }
+      windowStart = shiftIso(windowEnd, 1);
+    }
+    const yearGuess = shiftIso(today, 354);
+    const foundYear = scanHebrewDate(yearGuess, shiftIso(yearGuess, 40), target);
+    const fallback = foundYear || nextOccurrence(seedIso, today);
+    hebrewNextMemo[memoKey] = fallback;
+    return fallback;
   }
 
   function nextYearlyDate(row, today) {
