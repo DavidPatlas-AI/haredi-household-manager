@@ -5,13 +5,14 @@ const MAX_BLOB = 1_500_000;
 const ID_RE = /^[a-f0-9]{32}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 
-function storeName() {
-  const ctx = process.env.CONTEXT || 'production';
-  return ctx === 'production' ? 'households' : `households-${ctx}`;
+function storeName(deployContext) {
+  if (deployContext === 'production') return 'households';
+  const safe = String(deployContext || 'unknown').replace(/[^a-z0-9-]/gi, '');
+  return `households-${safe || 'unknown'}`;
 }
 
-function households() {
-  return getStore({ name: storeName(), consistency: 'strong' });
+function households(name) {
+  return getStore({ name, consistency: 'strong' });
 }
 
 function json(status, body) {
@@ -51,20 +52,20 @@ function validCipherBlob(blob) {
   return b64.test(parts[1]) && b64.test(parts[2]) && parts[1].length >= 16 && parts[2].length >= 16;
 }
 
-async function readHousehold(id) {
-  const entry = await households().getWithMetadata(id, { type: 'json', consistency: 'strong' });
+async function readHousehold(store, id) {
+  const entry = await households(store).getWithMetadata(id, { type: 'json', consistency: 'strong' });
   if (!entry || entry.data == null) return null;
   return { row: entry.data, etag: entry.etag };
 }
 
-async function writeHousehold(id, row, condition) {
-  const result = await households().setJSON(id, row, condition);
+async function writeHousehold(store, id, row, condition) {
+  const result = await households(store).setJSON(id, row, condition);
   return !(result && result.modified === false);
 }
 
-async function saveIfMatch(id, row, etag) {
+async function saveIfMatch(store, id, row, etag) {
   if (!etag) return false;
-  return writeHousehold(id, row, { onlyIfMatch: etag });
+  return writeHousehold(store, id, row, { onlyIfMatch: etag });
 }
 
 function memberOf(row, memberId, token) {
@@ -73,7 +74,8 @@ function memberOf(row, memberId, token) {
   return row.members.find((m) => m.id === memberId && safeEqual(m.tokenHash, tokenHash)) || null;
 }
 
-export default async (req) => {
+export default async (req, context) => {
+  const store = storeName(context && context.deploy && context.deploy.context);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (req.method !== 'POST') return json(405, { error: 'method' });
 
@@ -106,13 +108,13 @@ export default async (req) => {
         blob,
         updatedAt: new Date().toISOString(),
       };
-      const written = await writeHousehold(householdId, row, { onlyIfNew: true });
+      const written = await writeHousehold(store, householdId, row, { onlyIfNew: true });
       if (!written) return json(200, { ok: false, error: 'exists' });
       return json(200, { ok: true, epoch: 1, rev: 1 });
     }
 
     for (let attempt = 0; attempt < 5; attempt++) {
-      const loaded = await readHousehold(householdId);
+      const loaded = await readHousehold(store, householdId);
       if (!loaded) return json(200, { ok: false, error: 'missing' });
       const row = loaded.row;
 
@@ -137,7 +139,7 @@ export default async (req) => {
           row.members = members;
           row.rev = Number(row.rev || 0) + 1;
           row.updatedAt = new Date().toISOString();
-          if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+          if (!(await saveIfMatch(store, householdId, row, loaded.etag))) continue;
         }
         return json(200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
       }
@@ -168,8 +170,8 @@ export default async (req) => {
         row.blob = blob;
         row.rev = Number(row.rev || 0) + 1;
         row.updatedAt = new Date().toISOString();
-        if (!(await saveIfMatch(householdId, row, loaded.etag))) {
-          const latest = await readHousehold(householdId);
+        if (!(await saveIfMatch(store, householdId, row, loaded.etag))) {
+          const latest = await readHousehold(store, householdId);
           if (!latest) return json(200, { ok: false, error: 'missing' });
           return json(200, { ok: false, error: 'conflict', epoch: latest.row.epoch, rev: latest.row.rev, blob: latest.row.blob, memberIds: (latest.row.members || []).map((m) => m.id) });
         }
@@ -187,7 +189,7 @@ export default async (req) => {
         row.blob = blob;
         row.members = [member];
         row.updatedAt = new Date().toISOString();
-        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        if (!(await saveIfMatch(store, householdId, row, loaded.etag))) continue;
         return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
       }
 
@@ -198,7 +200,7 @@ export default async (req) => {
         row.members = (row.members || []).filter((m) => m.id !== revokeId);
         row.rev = Number(row.rev || 0) + 1;
         row.updatedAt = new Date().toISOString();
-        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        if (!(await saveIfMatch(store, householdId, row, loaded.etag))) continue;
         return json(200, { ok: true, memberIds: row.members.map((m) => m.id) });
       }
 
@@ -207,7 +209,7 @@ export default async (req) => {
         row.members = (row.members || []).filter((m) => m.id !== member.id);
         row.rev = Number(row.rev || 0) + 1;
         row.updatedAt = new Date().toISOString();
-        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        if (!(await saveIfMatch(store, householdId, row, loaded.etag))) continue;
         return json(200, { ok: true });
       }
 

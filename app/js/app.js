@@ -1903,12 +1903,13 @@
       await window.HouseholdSync.syncNow();
     }
     const snap = window.HouseholdSync.snapshot();
+    const sameHousehold = Boolean(snap.householdId && invite.householdId === snap.householdId);
     const stale = snap.mode === 'household' && (
       snap.status === 'revoked'
       || snap.status === 'rekey'
       || (invite.householdId && snap.householdId && invite.householdId !== snap.householdId)
     );
-    if (stale && !invite.passphrase && !snap.creator) {
+    if (stale && sameHousehold && !invite.passphrase && !snap.creator) {
       try {
         await window.HouseholdSync.leaveHousehold();
         await window.HouseholdSync.joinHousehold({

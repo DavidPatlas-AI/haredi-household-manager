@@ -1,4 +1,4 @@
-const CACHE = 'haredi-budget-v9';
+const CACHE = 'haredi-budget-v10';
 const ASSETS = [
   './',
   './index.html',
