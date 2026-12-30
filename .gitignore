@@ -6,3 +6,4 @@ _לסקירה/
 *.zip
 dist/
 build/
+.netlify/

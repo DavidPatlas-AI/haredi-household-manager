@@ -1,0 +1,7 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Household budget app lives in app/. Older archives stay untouched.
+[build]
+  base = "app"
+  publish = "."
+  command = "echo 'Static site — no build step'"

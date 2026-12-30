@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B4F5C" />
+  <meta name="description" content="תקציב משפחתי חרדי — אפליקציה מקומית לניהול הכנסות, הוצאות ומעשר" />
+  <title>תקציב משפחתי</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <h1 class="brand" id="brand">תקציב משפחתי</h1>
+        <p class="tagline" id="tagline">ניהול תקציב למשפחה חרדית</p>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang="he" aria-pressed="true">עב</button>
+        <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-home" class="view active" aria-label="Home">
+        <div class="panel">
+          <div class="month-line">
+            <strong id="home-month"></strong>
+            <span class="hebrew-month" id="home-hebrew"></span>
+          </div>
+          <div class="balance-hero">
+            <div class="label" data-i18n="balance">יתרה</div>
+            <div class="value pos" id="home-balance">₪0</div>
+          </div>
+          <div class="stat-row">
+            <div class="stat income">
+              <span class="k" data-i18n="income">הכנסות</span>
+              <span class="v" id="home-income">₪0</span>
+            </div>
+            <div class="stat expense">
+              <span class="k" data-i18n="expenses">הוצאות</span>
+              <span class="v" id="home-expenses">₪0</span>
+            </div>
+          </div>
+        </div>
+        <div id="home-warnings" class="panel hidden" aria-live="polite"></div>
+        <div class="panel">
+          <h2 data-i18n="navHistory">היסטוריה</h2>
+          <div id="home-recent" class="list"></div>
+        </div>
+      </section>
+
+      <section id="view-history" class="view" aria-label="History">
+        <div class="panel">
+          <h2 data-i18n="navHistory">היסטוריה</h2>
+          <div class="filters">
+            <label class="sr-only" for="history-month" data-i18n="filterMonth">חודש</label>
+            <select id="history-month" class="select" aria-label="Month filter"></select>
+            <label class="sr-only" for="history-category" data-i18n="category">קטגוריה</label>
+            <select id="history-category" class="select" aria-label="Category filter"></select>
+          </div>
+          <div id="history-list" class="list"></div>
+        </div>
+      </section>
+
+      <section id="view-reports" class="view" aria-label="Reports">
+        <div class="panel">
+          <h2 data-i18n="byCategory">פילוח לפי קטגוריה</h2>
+          <div class="chart-wrap">
+            <canvas id="chart-category" aria-label="Category chart"></canvas>
+            <div id="chart-category-empty" class="empty hidden" data-i18n="emptyChart">אין נתונים</div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 data-i18n="monthOverMonth">חודש מול חודש</h2>
+          <div class="chart-wrap">
+            <canvas id="chart-mom" aria-label="Month over month chart"></canvas>
+            <div id="chart-mom-empty" class="empty hidden" data-i18n="emptyChart">אין נתונים</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-more" class="view" aria-label="More">
+        <div class="panel">
+          <h2 data-i18n="moreTools">כלים</h2>
+          <div id="more-grid" class="tool-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <button type="button" class="fab" id="fab-add" data-i18n-aria="addEntry" aria-label="הוספת רשומה">+</button>
+
+  <nav class="bottom-nav" aria-label="Main">
+    <button type="button" data-view="home" aria-current="page">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 3 10h2v10h6v-6h2v6h6V10h2z"/></svg>
+      <span data-i18n="navHome">בית</span>
+    </button>
+    <button type="button" data-view="history">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4h14v2H5zm0 5h14v2H5zm0 5h10v2H5zm0 5h14v2H5z"/></svg>
+      <span data-i18n="navHistory">היסטוריה</span>
+    </button>
+    <button type="button" data-view="reports">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 19h16v2H4zm2-3h2V9H6zm5 0h2V5h-2zm5 0h2v-7h-2z"/></svg>
+      <span data-i18n="navReports">דוחות</span>
+    </button>
+    <button type="button" data-view="more">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></svg>
+      <span data-i18n="navMore">עוד</span>
+    </button>
+  </nav>
+
+  <div class="modal-backdrop" id="modal-backdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <header>
+        <h2 id="modal-title">…</h2>
+        <button type="button" class="btn ghost" id="modal-close" data-i18n="close" data-i18n-aria="close">סגירה</button>
+      </header>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./vendor/chart.umd.min.js"></script>
+  <script src="./vendor/xlsx.full.min.js"></script>
+  <script src="./js/categories.js"></script>
+  <script src="./js/i18n.js"></script>
+  <script src="./js/store.js"></script>
+  <script src="./js/import-export.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
