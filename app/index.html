@@ -39,7 +39,6 @@
 
     <main>
       <section id="view-home" class="view active" aria-label="Home">
-        <div id="home-checkin" class="panel hidden"></div>
         <div class="panel home-hero">
           <div id="sync-status" class="sync-status hidden" aria-live="polite"></div>
           <div class="month-line">
@@ -48,8 +47,9 @@
           </div>
           <div id="home-status" class="status-pill status-ok" aria-live="polite"></div>
           <div class="balance-hero">
-            <div class="label" data-i18n="leftThisMonth">נותר החודש</div>
+            <div class="label" data-i18n="leftThisMonth">יתרה החודש</div>
             <div class="value pos money" id="home-balance" dir="ltr">₪0</div>
+            <div class="muted balance-hint" data-i18n="balanceHint">הכנסות פחות הוצאות</div>
           </div>
           <div class="stat-row">
             <div class="stat income">
@@ -66,12 +66,19 @@
             <button type="button" class="btn accent block" id="home-add" data-i18n="quickAddExpense">הוספת הוצאה</button>
           </div>
         </div>
+        <div id="home-safe" class="panel hidden"></div>
+        <div id="home-setup" class="panel hidden"></div>
+        <div id="home-question" class="panel hidden"></div>
+        <div id="home-guide" class="panel hidden"></div>
+        <div id="home-checkin" class="panel hidden"></div>
         <div class="panel mesila-panel">
+          <div class="mesila-heading">
+            <span data-i18n="mesilaSummary">תמונת מסילה</span>
+            <button type="button" class="help-tip" id="mesila-help" data-i18n-aria="mesilaHelp" aria-label="הסבר מסילה" aria-expanded="false" aria-controls="mesila-help-text">?</button>
+          </div>
+          <p class="mesila-help-text hidden" id="mesila-help-text" data-i18n="mesilaHelpTip">יתרה חודשית בלי הוצאות שנתיות. המשוקללת מחלקת גם שנתי לחודש.</p>
           <details class="mesila-fold" id="mesila-fold">
-            <summary>
-              <span data-i18n="mesilaSummary">תמונת מסילה</span>
-              <button type="button" class="help-tip" id="mesila-help" data-i18n-aria="mesilaHelp" aria-label="הסבר מסילה">?</button>
-            </summary>
+            <summary data-i18n="mesilaOpen">הצגת היתרות</summary>
             <p class="muted mesila-note" data-i18n="mesilaNoteYearly">בהוצאות שנתיות רושמים רק את התוספת מעבר להוצאה החודשית הרגילה</p>
             <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money" id="mesila-month" dir="ltr">₪0</strong></div>
             <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money" id="mesila-year" dir="ltr">₪0</strong></div>
@@ -126,6 +133,14 @@
           <h2 data-i18n="byClassification">פילוח לפי סיווג</h2>
           <div id="class-report" class="stack"></div>
         </div>
+        <div class="panel">
+          <h2 data-i18n="foodWeek">מזון לנפש לשבוע</h2>
+          <div id="food-report" class="stack"></div>
+        </div>
+        <div class="panel">
+          <h2 data-i18n="paySplit">אמצעי תשלום</h2>
+          <div id="pay-report" class="stack"></div>
+        </div>
       </section>
 
       <section id="view-more" class="view" aria-label="More">
@@ -177,6 +192,9 @@
   <script src="./vendor/chart.umd.min.js"></script>
   <script src="./vendor/xlsx.full.min.js"></script>
   <script src="./js/categories.js"></script>
+  <script src="./js/setup-constants.js"></script>
+  <script src="./js/setup.js"></script>
+  <script src="./js/guide.js"></script>
   <script src="./js/i18n.js"></script>
   <script src="./js/store.js"></script>
   <script src="./js/import-export.js"></script>

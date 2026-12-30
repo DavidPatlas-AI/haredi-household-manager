@@ -1,9 +1,12 @@
-const CACHE = 'haredi-budget-v12';
+const CACHE = 'haredi-budget-v16';
 const ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/categories.js',
+  './js/setup-constants.js',
+  './js/setup.js',
+  './js/guide.js',
   './js/i18n.js',
   './js/store.js',
   './js/import-export.js',

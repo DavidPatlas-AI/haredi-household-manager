@@ -45,6 +45,7 @@
       role: session ? session.role : '',
       creator: !!(session && session.creator),
       epoch: session ? session.epoch : 0,
+      inviteSecret: session ? session.inviteSecret : '',
     };
   }
 
@@ -257,6 +258,9 @@
     try {
       remote = await decryptState(key, res.data.blob);
     } catch (e) {
+      try {
+        await api({ op: 'leave', householdId: invite.householdId, memberId, token });
+      } catch (leaveErr) { /* keep the current household session */ }
       throw new Error('decrypt');
     }
     const local = currentState();
@@ -265,6 +269,7 @@
     merged.members = (merged.members || []).filter((m) => m.id !== memberId);
     merged.members.push({ id: memberId, name, role, updatedAt: now });
     merged.settingsUpdatedAt = now;
+    const previous = session ? Object.assign({}, session) : null;
     applyMerged(merged);
     session = {
       householdId: invite.householdId,
@@ -281,6 +286,16 @@
       lastSyncAt: '',
     };
     saveSession();
+    if (previous && previous.householdId && previous.householdId !== invite.householdId && !previous.creator) {
+      try {
+        await api({
+          op: 'leave',
+          householdId: previous.householdId,
+          memberId: previous.memberId,
+          token: previous.token,
+        });
+      } catch (e) { /* new household is already active */ }
+    }
     await syncNow();
     return snapshot();
   }

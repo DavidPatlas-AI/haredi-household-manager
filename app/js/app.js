@@ -13,6 +13,9 @@
   let undoTimer = null;
   let undoEntry = null;
   let onboardStep = 0;
+  let setupDraft = null;
+  let historyScope = 'all';
+  let meetingStep = 0;
   const ONBOARD_KEY = 'haredi-budget-onboard-v1';
   const THEME_KEY = 'haredi-budget-theme-v1';
   const TEXT_KEY = 'haredi-budget-text-v1';
@@ -45,6 +48,7 @@
       date: todayISO(),
       note: '',
       classification: '',
+      payMethod: '',
     };
   }
 
@@ -90,6 +94,27 @@
     return entry.memberId === memberId;
   }
 
+  function currentMember() {
+    const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : {};
+    return liveMembers().find((m) => m.id === snap.memberId) || null;
+  }
+
+  function matchesScope(entry, scope) {
+    if (!scope || scope === 'all') return true;
+    const cat = window.catById && window.catById(entry.categoryId);
+    const pocket = !!(cat && (cat.pocket || cat.group === 'exp-pocket'));
+    const me = currentMember();
+    if (scope === 'ours') return !entry.memberId && !pocket;
+    if (!me) return scope === 'mine' ? pocket || !!entry.memberId : true;
+    if (scope === 'mine') return entry.memberId === me.id || (pocket && (!entry.memberId || entry.memberId === me.id));
+    if (scope === 'hers') return !!entry.memberId && entry.memberId !== me.id;
+    return true;
+  }
+
+  function scopeChips(id) {
+    return `<div class="setup-chips" id="${id}">${['all', 'mine', 'hers', 'ours'].map((scope) => `<button type="button" class="setup-chip" data-scope="${scope}" aria-pressed="${historyScope === scope ? 'true' : 'false'}">${t(scope === 'all' ? 'scopeAll' : scope === 'mine' ? 'scopeMine' : scope === 'hers' ? 'scopeHers' : 'scopeOurs')}</button>`).join('')}</div>`;
+  }
+
   function moneyText(n) {
     const v = Number(n) || 0;
     const abs = Math.abs(v);
@@ -98,7 +123,8 @@
       minimumFractionDigits: whole ? 0 : 2,
       maximumFractionDigits: 2,
     });
-    return `${v < 0 ? '−' : ''}${t('currency')}${formatted}`;
+    const symbol = state.currency === 'USD' ? '$' : t('currency');
+    return `${v < 0 ? '−' : ''}${symbol}${formatted}`;
   }
 
   function money(n) {
@@ -121,12 +147,19 @@
     } else {
       el.textContent = msg;
     }
+    el.classList.toggle('toast-home', currentView === 'home');
     el.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => {
       el.classList.remove('show');
       el.classList.remove('toast-action');
     }, opts && opts.action ? 4500 : 2200);
+  }
+
+  function resolvedTheme() {
+    const saved = document.documentElement.getAttribute('data-theme') || localStorage.getItem(THEME_KEY) || '';
+    if (saved === 'light' || saved === 'dark') return saved;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
   function applyTheme() {
@@ -235,13 +268,59 @@
       b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false');
     });
     const fab = $('#fab-add');
-    if (fab) fab.classList.toggle('fab-compact', name === 'reports' || name === 'more');
+    if (fab) {
+      fab.classList.toggle('fab-compact', name === 'reports' || name === 'more');
+      fab.classList.toggle('fab-home', name === 'home');
+      fab.hidden = name === 'home';
+    }
     const main = document.querySelector('main');
     if (main) main.scrollTop = 0;
     if (name === 'home') renderHome();
     if (name === 'history') renderHistory();
     if (name === 'reports') renderReports();
     if (name === 'more') renderMore();
+    associateLabels(document);
+  }
+
+  function associateLabels(root) {
+    let n = 0;
+    (root || document).querySelectorAll('label').forEach((label) => {
+      const nested = label.querySelector('input, select, textarea');
+      const sibling = label.parentElement ? label.parentElement.querySelector('input, select, textarea') : null;
+      const control = nested || sibling;
+      if (!control) return;
+      if (!control.id) {
+        n += 1;
+        control.id = `fld-${n}-${Math.random().toString(36).slice(2, 6)}`;
+      }
+      label.htmlFor = control.id;
+    });
+  }
+
+  function setLang(lang) {
+    state.lang = lang === 'ru' ? 'ru' : 'he';
+    persist();
+    applyDir();
+    renderStaticLabels();
+    setView(currentView);
+    if ($('#modal-backdrop').classList.contains('open')) {
+      if (morePanel) openMorePanel(morePanel);
+      else if (editId || $('#entry-amount')) openEntryModal(editId);
+    }
+    if (!$('#onboard').classList.contains('hidden')) renderOnboard();
+  }
+
+  function langSwitchHtml() {
+    return `<div class="lang-switch dialog-lang" role="group" aria-label="Language">
+      <button type="button" data-set-lang="he" aria-pressed="${state.lang === 'he'}">עב</button>
+      <button type="button" data-set-lang="ru" aria-pressed="${state.lang === 'ru'}">RU</button>
+    </div>`;
+  }
+
+  function bindLangSwitch(root) {
+    root.querySelectorAll('[data-set-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => setLang(btn.dataset.setLang));
+    });
   }
 
   function monthEntries(ym = currentYM()) {
@@ -257,7 +336,15 @@
   function formatSyncTime(iso) {
     const date = new Date(iso);
     if (!iso || Number.isNaN(date.getTime())) return t('syncNever');
-    return new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-RU' : 'he-IL', {
+    if (state.lang === 'ru') {
+      return new Intl.DateTimeFormat('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(date);
+    }
+    return new Intl.DateTimeFormat('he-IL', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -329,7 +416,17 @@
     const status = $('#home-status');
     if (status) {
       status.classList.remove('status-ok', 'status-warn', 'status-bad');
-      if (warnings.length || balance < 0) {
+      const hasPlan = window.BudgetGuide && window.BudgetGuide.planAmount(state, 'monthly') > 0;
+      if (!entries.length && balance === 0 && !warnings.length && !hasPlan) {
+        status.classList.add('status-warn');
+        status.textContent = t('statusEmpty');
+      } else if (!entries.length && hasPlan) {
+        status.classList.add('status-warn');
+        status.textContent = t('planOnlyHome');
+      } else if (balance < 0) {
+        status.classList.add('status-bad');
+        status.textContent = t('statusNeg');
+      } else if (warnings.length) {
         status.classList.add('status-bad');
         status.textContent = t('statusBad');
       } else if (m.weightedMonth < 0) {
@@ -382,10 +479,13 @@
       warnBox.innerHTML = '';
     }
 
+    paintSetupHome();
+    paintGuideHome();
+
     const list = $('#home-recent');
     const recent = entries.slice(0, 6);
     if (!recent.length) {
-      list.innerHTML = `<div class="empty-state">${emptyIllustration()}<strong>${t('noEntries')}</strong><div class="muted">${t('noEntriesHint')}</div><button type="button" class="btn accent" id="empty-add" style="margin-top:12px">${t('emptyCta')}</button></div>`;
+      list.innerHTML = `<div class="empty-state">${emptyIllustration()}<strong>${t('statusEmpty')}</strong><div class="muted">${t('noEntriesHint')}</div><button type="button" class="btn accent" id="empty-add" style="margin-top:12px">${t('emptyCta')}</button></div>`;
       const emptyAdd = $('#empty-add', list);
       if (emptyAdd) emptyAdd.addEventListener('click', () => openEntryModal(null));
       return;
@@ -439,6 +539,17 @@
     monthSel.innerHTML = `<option value="">${t('allMonths')}</option>` + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(gregorianMonthLabel(m))}</option>`).join('');
     monthSel.value = selectedMonth === '' || months.includes(selectedMonth) ? selectedMonth : currentYM();
     monthSel.dataset.ready = '1';
+    const histPanel = monthSel.closest('.panel');
+    if (histPanel && !$('#history-scope', histPanel)) {
+      monthSel.insertAdjacentHTML('beforebegin', scopeChips('history-scope'));
+    }
+    const scopeBox = $('#history-scope');
+    if (scopeBox) {
+      scopeBox.querySelectorAll('[data-scope]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', historyScope === btn.dataset.scope ? 'true' : 'false');
+        btn.onclick = () => { historyScope = btn.dataset.scope; renderHistory(); };
+      });
+    }
 
     const cats = window.BUDGET_CATEGORIES;
     const selectedCat = catSel.value || '';
@@ -458,6 +569,7 @@
     if (monthSel.value) list = list.filter((e) => Store.monthKey(e.date) === monthSel.value);
     if (catSel.value) list = list.filter((e) => e.categoryId === catSel.value);
     if (memberSel && memberSel.value) list = list.filter((e) => e.memberId === memberSel.value);
+    list = list.filter((e) => matchesScope(e, historyScope));
 
     const box = $('#history-list');
     if (!list.length) {
@@ -491,7 +603,7 @@
       reportSel.classList.toggle('hidden', !members.length);
     }
     const reportMember = (reportSel && reportSel.value) || '';
-    const monthEntriesList = monthEntries(ym).filter((e) => e.type === 'expense' && !(window.isTransferCategory && window.isTransferCategory(e.categoryId)) && matchesMember(e, reportMember));
+    const monthEntriesList = monthEntries(ym).filter((e) => e.type === 'expense' && !(window.isTransferCategory && window.isTransferCategory(e.categoryId)) && matchesMember(e, reportMember) && matchesScope(e, historyScope));
     const byCat = {};
     monthEntriesList.forEach((e) => {
       byCat[e.categoryId] = (byCat[e.categoryId] || 0) + Number(e.amount);
@@ -530,7 +642,7 @@
     const monthMap = {};
     liveList().forEach((e) => {
       if (window.isTransferCategory && window.isTransferCategory(e.categoryId)) return;
-      if (!matchesMember(e, reportMember)) return;
+      if (!matchesMember(e, reportMember) || !matchesScope(e, historyScope)) return;
       const k = Store.monthKey(e.date);
       if (!monthMap[k]) monthMap[k] = { income: 0, expense: 0 };
       monthMap[k][e.type === 'income' ? 'income' : 'expense'] += Number(e.amount);
@@ -584,6 +696,27 @@
           .join('');
       }
     }
+
+    const foodBox = $('#food-report');
+    if (foodBox && window.BudgetGuide) {
+      const food = window.BudgetGuide.foodPerPerson(state, ym);
+      foodBox.innerHTML = `<div class="kv"><span>${t('foodWeek')}</span><strong class="money" dir="ltr">${moneyText(food.weekly)}</strong></div>
+        <div class="muted">${food.people} · ${moneyText(food.spent)}</div>`;
+    }
+    const payBox = $('#pay-report');
+    if (payBox && window.BudgetGuide) {
+      const split = window.BudgetGuide.paySplit(state, ym);
+      payBox.innerHTML = ['cash', 'bank', 'credit'].map((key) => `<div class="kv"><span>${t(key === 'cash' ? 'payCash' : key === 'bank' ? 'payBank' : 'payCredit')}</span><strong>${moneyText(split[key])}</strong></div>`).join('');
+    }
+    const reportPanel = $('#report-member') && $('#report-member').closest('.panel');
+    if (reportPanel && !$('#report-scope', reportPanel)) reportPanel.insertAdjacentHTML('beforeend', scopeChips('report-scope'));
+    const reportScope = $('#report-scope');
+    if (reportScope) {
+      reportScope.querySelectorAll('[data-scope]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', historyScope === btn.dataset.scope ? 'true' : 'false');
+        btn.onclick = () => { historyScope = btn.dataset.scope; renderReports(); };
+      });
+    }
   }
 
   function palette(n) {
@@ -609,6 +742,14 @@
       { id: 'household', title: t('householdTitle'), sub: t('householdSub') },
       { id: 'activity', title: t('activityTitle'), sub: t('activitySub') },
       { id: 'checkin', title: t('checkinTitle'), sub: t('checkinSub') },
+      { id: 'yearly', title: t('yearlyTitle'), sub: t('yearlyHint') },
+      { id: 'bills', title: t('confirmBills'), sub: t('confirmBillsHint') },
+      { id: 'csv', title: t('csvTitle'), sub: t('csvHint') },
+      { id: 'snapshot', title: t('snapshotTitle'), sub: t('setupEstimate') },
+      { id: 'meeting', title: t('meetingTitle'), sub: t('meetingHint') },
+      { id: 'wishes', title: t('wishesTitle'), sub: t('wishWait') },
+      { id: 'docs', title: t('docsTitle'), sub: t('docsProgress') },
+      { id: 'split', title: t('splitTitle'), sub: t('splitHint') },
     ];
     box.innerHTML = tools
       .map(
@@ -679,7 +820,39 @@
       title.textContent = t('checkinTitle');
       body.innerHTML = renderCheckin();
       bindCheckin(body);
+    } else if (id === 'yearly') {
+      title.textContent = t('yearlyTitle');
+      body.innerHTML = renderYearly();
+      bindYearly(body);
+    } else if (id === 'bills') {
+      title.textContent = t('confirmBills');
+      body.innerHTML = renderBills();
+      bindBills(body);
+    } else if (id === 'csv') {
+      title.textContent = t('csvTitle');
+      body.innerHTML = renderCsv();
+      bindCsv(body);
+    } else if (id === 'snapshot') {
+      title.textContent = t('snapshotTitle');
+      body.innerHTML = renderSnapshot();
+    } else if (id === 'meeting') {
+      title.textContent = t('meetingTitle');
+      body.innerHTML = renderMeeting();
+      bindMeeting(body);
+    } else if (id === 'wishes') {
+      title.textContent = t('wishesTitle');
+      body.innerHTML = renderWishes();
+      bindWishes(body);
+    } else if (id === 'docs') {
+      title.textContent = t('docsTitle');
+      body.innerHTML = renderDocs();
+      bindDocs(body);
+    } else if (id === 'split') {
+      title.textContent = t('splitTitle');
+      body.innerHTML = renderSplit();
+      bindSplit(body);
     }
+    associateLabels(body);
     openModal();
   }
 
@@ -857,6 +1030,12 @@
         <div class="field"><label>${t('goalName')}</label><input name="name" required placeholder="..." /></div>
         <div class="field"><label>${t('goalTarget')}</label><input name="target" type="number" min="1" required inputmode="decimal" /></div>
         <div class="field"><label>${t('goalSaved')}</label><input name="saved" type="number" min="0" value="0" inputmode="decimal" /></div>
+        <div class="field"><label>${t('goalDate')}</label><input name="targetDate" type="date" /></div>
+        <div class="setup-chips">
+          <button type="button" class="setup-chip" data-goal-preset="wedding">${t('goalWedding')}</button>
+          <button type="button" class="setup-chip" data-goal-preset="bar">${t('goalBar')}</button>
+          <button type="button" class="setup-chip" data-goal-preset="flat">${t('goalFlat')}</button>
+        </div>
         <button class="btn primary block" type="submit">${t('goalAdd')}</button>
       </form>
       <div class="stack">${(state.goals || []).filter((g) => !g.deleted).map((g) => {
@@ -865,6 +1044,8 @@
           <div class="row-between"><strong>${escapeHtml(g.name)}</strong><span>${pct}%</span></div>
           <div class="kv"><span>${t('goalSaved')}</span><strong>${money(g.saved)}</strong></div>
           <div class="kv"><span>${t('goalTarget')}</span><strong>${money(g.target)}</strong></div>
+          ${g.targetDate ? `<div class="kv"><span>${t('goalDate')}</span><strong>${escapeHtml(g.targetDate)}</strong></div>` : ''}
+          ${goalMonthly(g) ? `<div class="kv"><span>${t('goalMonthly')}</span><strong>${money(goalMonthly(g))}</strong></div>` : ''}
           <div class="progress"><span style="width:${pct}%"></span></div>
           <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${escapeHtml(String(Number(g.saved) || 0))}" data-goal-saved /></div>
           <div class="btn-row">
@@ -876,6 +1057,12 @@
   }
 
   function bindGoals(root) {
+    root.querySelectorAll('[data-goal-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const name = $('#goal-form [name="name"]', root);
+        if (name) name.value = btn.textContent;
+      });
+    });
     $('#goal-form', root).addEventListener('submit', (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
@@ -884,8 +1071,12 @@
         name: String(fd.get('name') || '').trim(),
         target: Number(fd.get('target')),
         saved: Number(fd.get('saved') || 0),
+        targetDate: String(fd.get('targetDate') || ''),
+        monthly: 0,
         updatedAt: new Date().toISOString(),
       });
+      const added = state.goals[state.goals.length - 1];
+      added.monthly = goalMonthly(added);
       persist();
       toast(t('saved'));
       openMorePanel('goals');
@@ -994,10 +1185,16 @@
     if (kind === 'credit') return t('debtCredit');
     if (kind === 'overdue') return t('debtOverdue');
     if (kind === 'other') return t('debtOther');
+    if (kind === 'rent') return t('debtRent');
+    if (kind === 'electric') return t('debtElectric');
+    if (kind === 'tuition') return t('debtTuition');
+    if (kind === 'store') return t('debtStore');
+    if (kind === 'checks') return t('debtChecks');
+    if (kind === 'installments') return t('debtInstallments');
     return t('debtBank');
   }
 
-  const DEBT_KIND_ORDER = ['gemach', 'bank', 'credit', 'overdue', 'other'];
+  const DEBT_KIND_ORDER = ['gemach', 'bank', 'credit', 'overdue', 'rent', 'electric', 'tuition', 'store', 'checks', 'installments', 'other'];
 
   function renderFunds() {
     const funds = state.funds || { yearlyMonthly: 0, multiYearMonthly: 0 };
@@ -1007,6 +1204,8 @@
           <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlyMonthly || 0))}" /></div>
         <div class="field"><label>${t('multiYearFund')}</label>
           <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.multiYearMonthly || 0))}" /></div>
+        <div class="field"><label>${t('reserveFund')}</label>
+          <input name="reserveMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.reserveMonthly || 0))}" /></div>
         <p class="muted">${t('mesilaNoteYearly')}</p>
         <button type="submit" class="btn primary block">${t('save')}</button>
       </form>`;
@@ -1019,6 +1218,8 @@
       state.funds = {
         yearlyMonthly: Math.max(0, Number(fd.get('yearlyMonthly')) || 0),
         multiYearMonthly: Math.max(0, Number(fd.get('multiYearMonthly')) || 0),
+        reserveMonthly: Math.max(0, Number(fd.get('reserveMonthly')) || 0),
+        yearlySetAside: Number((state.funds && state.funds.yearlySetAside) || 0),
       };
       persist({ settings: 'funds' });
       toast(t('saved'));
@@ -1144,16 +1345,13 @@
         <button type="button" class="btn primary block" id="save-mortgage">${t('save')}</button>
       </div>
       <h3>${t('debtsTitle')}</h3>
+      ${debtPlanHtml()}
       <form id="debt-form" class="panel" style="box-shadow:none;margin:0 0 12px">
-        <div class="field"><label>${t('debtKind')}</label>
-          <select name="kind">
-            <option value="gemach">${t('debtGemach')}</option>
-            <option value="bank">${t('debtBank')}</option>
-            <option value="credit">${t('debtCredit')}</option>
-            <option value="overdue">${t('debtOverdue')}</option>
-            <option value="other">${t('debtOther')}</option>
-          </select></div>
-        <div class="field"><label>${t('debtName')}</label><input name="name" required /></div>
+        <div class="field"><span class="field-label">${t('debtKind')}</span>
+          <input type="hidden" name="kind" id="debt-kind" value="gemach" />
+          <div class="setup-chips">${DEBT_KIND_ORDER.map((kind) => `<button type="button" class="setup-chip" data-debt-kind="${kind}" aria-pressed="${kind === 'gemach' ? 'true' : 'false'}">${escapeHtml(debtKindLabel(kind))}</button>`).join('')}</div>
+        </div>
+        <div class="field"><label>${t('debtName')}</label><input name="name" /></div>
         <div class="field"><label>${t('debtOriginal')}</label><input name="original" type="number" min="0" step="0.01" /></div>
         <div class="field"><label>${t('debtBalance')}</label><input name="balance" type="number" min="0" step="0.01" required /></div>
         <div class="field"><label>${t('debtMonthly')}</label><input name="monthly" type="number" min="0" step="0.01" /></div>
@@ -1193,20 +1391,29 @@
         openMorePanel('debts');
       });
     }
+    root.querySelectorAll('[data-debt-kind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hidden = $('#debt-kind', root);
+        if (hidden) hidden.value = btn.dataset.debtKind;
+        root.querySelectorAll('[data-debt-kind]').forEach((chip) => chip.setAttribute('aria-pressed', chip === btn ? 'true' : 'false'));
+      });
+    });
     $('#debt-form', root).addEventListener('submit', (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
       const balance = Number(fd.get('balance'));
-      if (!(balance >= 0) || !fd.get('name')) {
+      const kind = String(fd.get('kind') || 'bank');
+      const name = String(fd.get('name') || '').trim() || debtKindLabel(kind);
+      if (!(balance >= 0)) {
         toast(t('required'));
         return;
       }
       state.debts = state.debts || [];
       state.debts.push({
         id: Store.uid(),
-        kind: String(fd.get('kind') || 'bank'),
+        kind,
         updatedAt: new Date().toISOString(),
-        name: String(fd.get('name') || ''),
+        name,
         original: Number(fd.get('original')) || 0,
         balance,
         monthly: Number(fd.get('monthly')) || 0,
@@ -1333,6 +1540,7 @@
         if (exists) return;
         const id = `r-${r.id}-${ym}`.slice(0, 80);
         const prior = state.entries.find((e) => e.id === id);
+        if (prior && !prior.deleted) return;
         if (prior) {
           prior.deleted = false;
           prior.deletedAt = '';
@@ -1391,6 +1599,10 @@
           <input type="file" id="import-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" />
         </label>
         <button type="button" class="btn danger block" id="btn-wipe">${t('dangerWipe')}</button>
+        <details>
+          <summary>${t('advancedSettings')}</summary>
+          <button type="button" class="btn block" id="btn-currency" aria-pressed="${state.currency === 'USD' ? 'true' : 'false'}">${t('currencyUsd')}</button>
+        </details>
       </div>`;
   }
 
@@ -1398,8 +1610,7 @@
     const themeBtn = $('#btn-theme', root);
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme');
-        const next = cur === 'dark' ? 'light' : 'dark';
+        const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
         localStorage.setItem(THEME_KEY, next);
         applyTheme();
         openMorePanel('settings');
@@ -1488,6 +1699,17 @@
         toast(e && e.code === 'INVALID_BACKUP' ? t('restoreInvalid') : t('importFail'));
       }
     });
+    const currencyBtn = $('#btn-currency', root);
+    if (currencyBtn) {
+      currencyBtn.addEventListener('click', () => {
+        state.currency = state.currency === 'USD' ? 'ILS' : 'USD';
+        state.currencyUpdatedAt = new Date().toISOString();
+        persist();
+        renderStaticLabels();
+        setView(currentView);
+        openMorePanel('settings');
+      });
+    }
     $('#btn-wipe', root).addEventListener('click', () => {
       if (!confirm(t('confirmWipe'))) return;
       Object.assign(state, Store.defaultState(), { lang: state.lang });
@@ -1509,14 +1731,50 @@
         date: e.date,
         note: e.note || '',
         classification: e.classification || '',
+        payMethod: e.payMethod || '',
       };
     } else {
       entryDraft = blankDraft('expense');
+      const remembered = state.classMemory && state.classMemory[entryDraft.categoryId];
+      if (remembered) entryDraft.classification = remembered;
     }
     $('#modal-title').textContent = id ? t('editEntry') : t('addEntry');
     $('#modal-body').innerHTML = renderEntryForm();
     bindEntryForm($('#modal-body'));
+    associateLabels($('#modal-body'));
     openModal();
+    const amount = $('#entry-amount');
+    if (amount) requestAnimationFrame(() => amount.focus());
+  }
+
+  function recentCategoryIds(type) {
+    const ids = [];
+    const push = (id) => {
+      if (!id || ids.includes(id)) return;
+      const cat = window.catById && window.catById(id);
+      if (cat && cat.type === type) ids.push(id);
+    };
+    push(entryDraft.categoryId);
+    const counts = {};
+    (state.entries || []).forEach((row) => {
+      if (!row.deleted && row.type === type) counts[row.categoryId] = (counts[row.categoryId] || 0) + 1;
+    });
+    Object.keys(counts).sort((a, b) => counts[b] - counts[a]).forEach((id) => push(id));
+    (state.entries || []).slice().reverse().forEach((row) => {
+      if (!row.deleted && row.type === type) push(row.categoryId);
+    });
+    const fallback = window.activeCategories ? window.activeCategories(type) : [];
+    fallback.forEach((cat) => {
+      if (ids.length >= 8) return;
+      if (cat.frequency !== 'yearly') push(cat.id);
+    });
+    return ids.slice(0, 8);
+  }
+
+  function catName(id) {
+    const cat = window.catById && window.catById(id);
+    if (!cat) return id;
+    return state.lang === 'ru' ? cat.ru : cat.he;
   }
 
   function renderEntryForm() {
@@ -1531,30 +1789,50 @@
       <div class="field">
         <label for="entry-amount">${t('amount')}</label>
         <input id="entry-amount" class="amount-input" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0" value="${escapeHtml(entryDraft.amount)}" required autofocus enterkeyhint="done" />
+        <div class="keypad" id="entry-keypad" dir="ltr">
+          ${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map((key) => `<button type="button" data-key="${key}">${key}</button>`).join('')}
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="repeat-last">${t('repeatLast')}</button>
+          <button type="button" class="btn" id="same-last-month">${t('sameLastMonth')}</button>
+        </div>
         <div class="field-error" id="entry-amount-error" aria-live="polite"></div>
       </div>
       <div class="field">
-        <label for="entry-cat-search">${t('category')}</label>
-        <input id="entry-cat-search" type="search" placeholder="${t('search')}" />
-        <label class="legacy-toggle"><input type="checkbox" id="entry-show-legacy" /> ${t('showLegacyCats')}</label>
-        <div class="cat-picker" id="entry-cat-list" role="listbox" aria-label="${t('category')}"></div>
+        <span class="field-label" id="entry-cat-label">${t('category')}</span>
+        <div class="cat-chips" id="entry-cat-chips" role="listbox" aria-labelledby="entry-cat-label"></div>
       </div>
       <div class="field" id="entry-class-field" style="${entryDraft.type === 'expense' ? '' : 'display:none'}">
-        <label for="entry-class">${t('classification')}</label>
-        <select id="entry-class">
-          <option value="">${t('classNone')}</option>
-          ${(window.EXPENSE_CLASSES || []).map((c) => `<option value="${c.id}" ${entryDraft.classification === c.id ? 'selected' : ''}>${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</option>`).join('')}
-        </select>
+        <span class="field-label">${t('classification')}</span>
+        <div class="setup-chips" id="entry-class-chips">
+          ${(window.EXPENSE_CLASSES || []).map((c) => `<button type="button" class="setup-chip" data-class="${c.id}" aria-pressed="${entryDraft.classification === c.id ? 'true' : 'false'}">${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</button>`).join('')}
+        </div>
       </div>
-      <div class="field">
-        <label for="entry-date">${t('date')}</label>
-        <input id="entry-date" type="date" value="${escapeHtml(entryDraft.date)}" />
-      </div>
-      <div class="field">
-        <label for="entry-note">${t('note')}</label>
-        <input id="entry-note" type="text" value="${escapeHtml(entryDraft.note)}" />
-      </div>
-      <div class="btn-row">
+      <details class="entry-more" id="entry-more">
+        <summary>${t('moreOptions')}</summary>
+        <details class="entry-cat-all" id="entry-cat-all">
+          <summary>${t('allCategories')}</summary>
+          <label for="entry-cat-search">${t('category')}</label>
+          <input id="entry-cat-search" type="search" placeholder="${t('search')}" />
+          <label class="legacy-toggle" for="entry-show-legacy"><input type="checkbox" id="entry-show-legacy" /> ${t('showLegacyCats')}</label>
+          <div class="cat-picker" id="entry-cat-list" role="listbox" aria-label="${t('category')}"></div>
+        </details>
+        <div class="field">
+          <label for="entry-date">${t('date')}</label>
+          <input id="entry-date" type="date" value="${escapeHtml(entryDraft.date)}" />
+        </div>
+        <div class="field">
+          <label for="entry-note">${t('note')}</label>
+          <input id="entry-note" type="text" value="${escapeHtml(entryDraft.note)}" />
+        </div>
+        <div class="field">
+          <span class="field-label">${t('paySplit')}</span>
+          <div class="setup-chips" id="entry-pay">
+            ${['cash', 'bank', 'credit'].map((key) => `<button type="button" class="setup-chip" data-pay="${key}" aria-pressed="${entryDraft.payMethod === key ? 'true' : 'false'}">${t(key === 'cash' ? 'payCash' : key === 'bank' ? 'payBank' : 'payCredit')}</button>`).join('')}
+          </div>
+        </div>
+      </details>
+      <div class="btn-row entry-save-bar">
         <button type="button" class="btn primary block" id="save-entry">${t('touchSave')}</button>
         ${editId ? `<button type="button" class="btn danger block" id="delete-entry">${t('delete')}</button>` : ''}
       </div>`;
@@ -1569,6 +1847,7 @@
     const classSel = $('#entry-class', root);
 
     function paintCats() {
+      if (!search || !list) return;
       const q = (search.value || '').trim().toLowerCase();
       const current = window.catById && window.catById(entryDraft.categoryId);
       const includeLegacy = !!(legacyToggle && legacyToggle.checked) || !!q || !!(current && current.legacy);
@@ -1609,6 +1888,23 @@
           paintCats();
         });
       });
+      const chips = $('#entry-cat-chips', root);
+      if (chips) {
+        chips.innerHTML = recentCategoryIds(entryDraft.type).map((id) =>
+          `<button type="button" class="cat-chip" data-chip="${escapeHtml(id)}" aria-pressed="${id === entryDraft.categoryId}">${escapeHtml(catName(id))}</button>`
+        ).join('');
+        chips.querySelectorAll('[data-chip]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            entryDraft.categoryId = btn.dataset.chip;
+            if (!entryDraft.classification && state.classMemory && state.classMemory[entryDraft.categoryId]) {
+              entryDraft.classification = state.classMemory[entryDraft.categoryId];
+            }
+            paintCats();
+            const amount = $('#entry-amount', root);
+            if (amount) amount.focus();
+          });
+        });
+      }
     }
 
     function syncClassVisibility() {
@@ -1616,6 +1912,18 @@
       if (entryDraft.type !== 'expense' && classSel) classSel.value = '';
     }
 
+    root.querySelectorAll('[data-class]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        entryDraft.classification = entryDraft.classification === btn.dataset.class ? '' : btn.dataset.class;
+        root.querySelectorAll('[data-class]').forEach((chip) => chip.setAttribute('aria-pressed', chip.dataset.class === entryDraft.classification ? 'true' : 'false'));
+      });
+    });
+    root.querySelectorAll('[data-pay]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        entryDraft.payMethod = entryDraft.payMethod === btn.dataset.pay ? '' : btn.dataset.pay;
+        root.querySelectorAll('[data-pay]').forEach((chip) => chip.setAttribute('aria-pressed', chip.dataset.pay === entryDraft.payMethod ? 'true' : 'false'));
+      });
+    });
     root.querySelectorAll('#entry-type [data-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.type === entryDraft.type) return;
@@ -1635,6 +1943,44 @@
 
     const amountInput = $('#entry-amount', root);
     const amountError = $('#entry-amount-error', root);
+    root.querySelectorAll('#entry-keypad [data-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!amountInput) return;
+        const key = btn.dataset.key;
+        let value = amountInput.value || '';
+        if (key === '⌫') value = value.slice(0, -1);
+        else if (key === '.' && value.includes('.')) return;
+        else value += key;
+        amountInput.value = value;
+        entryDraft.amount = value;
+        amountInput.dispatchEvent(new Event('input'));
+      });
+    });
+    const repeatBtn = $('#repeat-last', root);
+    if (repeatBtn) {
+      repeatBtn.addEventListener('click', () => {
+        const last = liveList().slice().sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)))[0];
+        if (!last || !amountInput) return;
+        entryDraft.type = last.type;
+        entryDraft.categoryId = last.categoryId;
+        entryDraft.amount = String(last.amount);
+        amountInput.value = entryDraft.amount;
+        paintCats();
+      });
+    }
+    const monthBtn = $('#same-last-month', root);
+    if (monthBtn) {
+      monthBtn.addEventListener('click', () => {
+        const prev = new Date();
+        prev.setMonth(prev.getMonth() - 1);
+        const ym = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+        const rows = Store.entriesForMonth(state, ym).filter((row) => row.categoryId === entryDraft.categoryId);
+        const hit = rows[rows.length - 1];
+        if (!hit || !amountInput) return;
+        entryDraft.amount = String(hit.amount);
+        amountInput.value = entryDraft.amount;
+      });
+    }
     if (amountInput) {
       amountInput.addEventListener('input', () => {
         const amount = Number(amountInput.value);
@@ -1646,7 +1992,7 @@
       const amount = Number($('#entry-amount', root).value);
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
-      const classification = entryDraft.type === 'expense' && classSel ? classSel.value || '' : '';
+      const classification = entryDraft.type === 'expense' ? (classSel ? classSel.value || '' : entryDraft.classification || '') : '';
       if (!entryDraft.categoryId || Number.isNaN(amount)) {
         if (amountError) amountError.textContent = t('required');
         toast(t('required'));
@@ -1673,8 +2019,10 @@
           date,
           note,
           classification: classification || undefined,
+          payMethod: entryDraft.payMethod || undefined,
         });
         if (!classification) delete e.classification;
+        if (!entryDraft.payMethod) delete e.payMethod;
         e.updatedAt = new Date().toISOString();
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(e);
       } else {
@@ -1689,12 +2037,18 @@
           updatedAt: new Date().toISOString(),
         };
         if (classification) row.classification = classification;
+        if (entryDraft.payMethod) row.payMethod = entryDraft.payMethod;
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(row);
         state.entries.push(row);
         if (window.HouseholdSync) window.HouseholdSync.note('add', catLabel(row.categoryId, state.lang));
       }
       state.lastCategory = state.lastCategory || {};
       state.lastCategory[entryDraft.type] = entryDraft.categoryId;
+      if (classification) {
+        state.classMemory = state.classMemory || {};
+        state.classMemory[entryDraft.categoryId] = classification;
+        state.classUpdatedAt = new Date().toISOString();
+      }
       persist();
       toast(t('saved'));
       closeModal();
@@ -1779,18 +2133,8 @@
     $('#modal-backdrop').addEventListener('click', (ev) => {
       if (ev.target.id === 'modal-backdrop') closeModal();
     });
-    $$('.lang-switch button').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.lang = btn.dataset.lang;
-        persist();
-        applyDir();
-        renderStaticLabels();
-        setView(currentView);
-        if ($('#modal-backdrop').classList.contains('open')) {
-          if (morePanel) openMorePanel(morePanel);
-          else if (editId || $('#entry-amount')) openEntryModal(editId);
-        }
-      });
+    $$('.lang-switch button[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => setLang(btn.dataset.lang));
     });
     $('#history-month').addEventListener('change', renderHistory);
     $('#history-category').addEventListener('change', renderHistory);
@@ -1817,10 +2161,13 @@
     const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : { mode: 'solo' };
     const needsInvite = snap.status === 'revoked' || snap.status === 'rekey';
     const foreignInvite = isForeignPendingInvite(snap);
-    if (snap.mode !== 'household' || needsInvite || foreignInvite) {
-      const showCreate = snap.mode !== 'household' && !needsInvite && !foreignInvite;
+    const inviteOpen = !!pendingInvitePayload();
+    if (snap.mode !== 'household' || needsInvite || foreignInvite || inviteOpen) {
+      const showCreate = snap.mode !== 'household' && !needsInvite && !foreignInvite && !inviteOpen;
       return `
-        <p class="muted">${needsInvite ? t('rejoinExplain') : foreignInvite ? t('joinOtherIntro') : t('householdIntro')}</p>
+        ${langSwitchHtml()}
+        <p class="muted">${needsInvite ? t('rejoinExplain') : foreignInvite || inviteOpen ? t('joinHousehold') : t('householdIntro')}</p>
+        ${foreignInvite ? `<div class="warn-callout" id="join-other-warn">${t('joinOtherWarn')}</div>` : ''}
         ${needsInvite ? `<button type="button" class="btn primary block" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
         ${showCreate ? `<form id="household-create" class="stack">
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleHusband'))}" /></div>
@@ -1830,7 +2177,6 @@
           <button class="btn primary block" type="submit">${t('createHousehold')}</button>
         </form>` : ''}
         <form id="household-join" class="stack" style="margin-top:16px">
-          <div class="warn-callout ${foreignInvite ? '' : 'hidden'}" id="join-other-warn">${t('joinOtherWarn')}</div>
           <div class="field"><label>${t('inviteLink')}</label><input name="invite" required dir="ltr" autocomplete="off" /></div>
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleWife'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
@@ -1875,6 +2221,7 @@
   }
 
   function bindHousehold(root) {
+    bindLangSwitch(root);
     const create = $('#household-create', root);
     if (create) {
       create.addEventListener('submit', async (ev) => {
@@ -1930,9 +2277,8 @@
         const invite = window.HouseholdSync.parseInvite(String(fd.get('invite') || '').includes('#') ? String(fd.get('invite')).slice(String(fd.get('invite')).indexOf('#')) : `#join=${fd.get('invite')}`);
         try {
           const snap = window.HouseholdSync.snapshot();
-          const different = !!(invite && snap.householdId && invite.householdId !== snap.householdId);
-          if (snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey' || different)) {
-            await window.HouseholdSync.leaveHousehold(different ? { forceLocal: true } : undefined);
+          if (snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey') && !(invite && snap.householdId && invite.householdId !== snap.householdId)) {
+            await window.HouseholdSync.leaveHousehold();
           }
           await window.HouseholdSync.joinHousehold({
             invite,
@@ -2070,6 +2416,10 @@
 
   function refreshOpenHousehold() {
     if (morePanel !== 'household' || !$('#modal-backdrop').classList.contains('open')) return;
+    if ($('#household-join') && !$('#invite-link')) {
+      fillPendingInvite();
+      return;
+    }
     const draft = householdDraft();
     openMorePanel('household');
     restoreHouseholdDraft(draft);
@@ -2077,17 +2427,34 @@
   }
 
   let inviteHandling = null;
+  let inviteQueued = false;
 
   async function handleInviteLink() {
-    if (inviteHandling) return inviteHandling;
-    inviteHandling = applyInviteLink().finally(() => { inviteHandling = null; });
+    if (inviteHandling) {
+      inviteQueued = true;
+      return inviteHandling;
+    }
+    inviteHandling = (async () => {
+      do {
+        inviteQueued = false;
+        await applyInviteLink();
+      } while (inviteQueued);
+    })().finally(() => { inviteHandling = null; });
     return inviteHandling;
+  }
+
+  function hideOnboardOverlay() {
+    const root = $('#onboard');
+    if (!root) return;
+    root.classList.add('hidden');
+    root.innerHTML = '';
   }
 
   async function applyInviteLink() {
     if (!window.HouseholdSync) return;
     const invite = window.HouseholdSync.parseInvite(location.hash);
     if (!invite) return;
+    hideOnboardOverlay();
     if (window.HouseholdSync.snapshot().mode === 'household') {
       await window.HouseholdSync.syncNow();
     }
@@ -2098,7 +2465,8 @@
       || snap.status === 'rekey'
       || (invite.householdId && snap.householdId && invite.householdId !== snap.householdId)
     );
-    if (stale && sameHousehold && !invite.passphrase && !snap.creator) {
+    const revokedSameInvite = snap.status === 'revoked' && snap.inviteSecret && invite.inviteSecret === snap.inviteSecret;
+    if (stale && sameHousehold && !invite.passphrase && !snap.creator && !revokedSameInvite) {
       try {
         await window.HouseholdSync.leaveHousehold();
         await window.HouseholdSync.joinHousehold({
@@ -2126,8 +2494,13 @@
       return;
     }
     pendingInviteHref = location.href;
-    setView('more');
-    openMorePanel('household');
+    const draft = householdDraft();
+    const alreadyOpen = morePanel === 'household' && $('#modal-backdrop').classList.contains('open') && $('#household-join');
+    if (!alreadyOpen) {
+      setView('more');
+      openMorePanel('household');
+    }
+    restoreHouseholdDraft(draft);
     fillPendingInvite();
     const warn = $('#join-other-warn');
     if (warn && snap.householdId && invite.householdId !== snap.householdId) warn.classList.remove('hidden');
@@ -2139,34 +2512,479 @@
     if (input) input.value = pendingInviteHref;
   }
 
+  function sourceLabel(key) {
+    if (key === 'housingAmount') return t('setupHousingAmount');
+    if (key.indexOf('income:') === 0) {
+      const who = key.slice(7);
+      return t(who === 'wife' ? 'earnWife' : who === 'kollel' ? 'earnKollel' : who === 'stipend' ? 'earnStipend' : 'earnHusband');
+    }
+    const map = { tuition: 'expTuition', gan: 'expGan', arnona: 'expArnona', electricity: 'expElectric', water: 'expWater', gas: 'expGas', cellular: 'expCell', health: 'expHealth', transport: 'expTransport', maaser: 'expMaaser', gemach: 'expGemach', food: 'expFood' };
+    if (key.indexOf('exp:') === 0) return t(map[key.slice(4)] || 'setupExpenses');
+    if (key.indexOf('year:') === 0) {
+      const yearMap = { pesach: 'yearPesach', sukkot: 'yearSukkot', bein: 'yearBein', clothes: 'yearClothes', simcha: 'yearSimcha', kislev: 'yearKislev', tubishvat: 'yearTu', lagbaomer: 'yearLag', school: 'yearSchool' };
+      return t(yearMap[key.slice(5)] || 'setupYearly');
+    }
+    return key;
+  }
+
+  function chipRow(name, options, selected) {
+    return `<div class="setup-chips" data-setup="${name}">${options.map((opt) =>
+      `<button type="button" class="setup-chip" data-value="${escapeHtml(opt.id)}" aria-pressed="${selected === opt.id ? 'true' : 'false'}"><bdi dir="ltr">${escapeHtml(opt.label)}</bdi></button>`
+    ).join('')}</div>`;
+  }
+
+  function ensureSetupDraft() {
+    if (!setupDraft) {
+      setupDraft = { family: '', kids: '', housing: '', housingBand: '', earners: '', income: {}, toggles: null, yearly: {} };
+    }
+    return setupDraft;
+  }
+
   function renderOnboard() {
     const root = $('#onboard');
     if (!root) return;
-    const steps = [
-      { title: t('onboard1Title'), body: t('onboard1Body') },
-      { title: t('onboard2Title'), body: t('onboard2Body') },
-      { title: t('onboard3Title'), body: t('onboard3Body') },
-      { title: t('onboard4Title'), body: t('onboard4Body') },
-    ];
-    const step = steps[onboardStep] || steps[0];
+    const draft = ensureSetupDraft();
+    const steps = 8;
     root.classList.remove('hidden');
+    let body = '';
+    if (onboardStep === 0) {
+      body = `<h2 id="onboard-title">${t('setupLang')}</h2><p>${t('onboard1Body')}</p>
+        <div class="setup-chips">
+          <button type="button" class="setup-chip" data-setup-lang="he" aria-pressed="${state.lang === 'he' ? 'true' : 'false'}">עברית</button>
+          <button type="button" class="setup-chip" data-setup-lang="ru" aria-pressed="${state.lang === 'ru' ? 'true' : 'false'}">Русский</button>
+        </div>`;
+    } else if (onboardStep === 1) {
+      body = `<h2 id="onboard-title">${t('setupChildren')}</h2>
+        ${chipRow('kids', [{ id: '0', label: t('kids0') }, { id: '1-2', label: '1-2' }, { id: '3-4', label: '3-4' }, { id: '5-6', label: '5-6' }, { id: '7+', label: '7+' }], draft.kids)}`;
+    } else if (onboardStep === 2) {
+      body = `<h2 id="onboard-title">${t('setupHousing')}</h2>
+        ${chipRow('housing', [
+          { id: 'rent', label: t('rent') },
+          { id: 'mortgage', label: t('mortgage') },
+          { id: 'own', label: t('ownHome') },
+          { id: 'parents', label: t('parentsHome') },
+        ], draft.housing)}
+        ${(draft.housing === 'rent' || draft.housing === 'mortgage') ? `<p>${t('setupHousingAmount')}</p>${chipRow('housingBand', [
+          { id: 'u2500', label: state.lang === 'ru' ? 'до 2 500' : 'עד 2,500' },
+          { id: '2500-4000', label: '2,500–4,000' },
+          { id: '4000-5500', label: '4,000–5,500' },
+          { id: '5500-7500', label: '5,500–7,500' },
+          { id: '7500+', label: '7,500+' },
+        ], draft.housingBand)}` : ''}`;
+    } else if (onboardStep === 3) {
+      const who = draft.earners ? window.BudgetSetup.earners(draft) : [];
+      const incomeLabel = (person) => t(person === 'husband' ? 'earnHusband' : person === 'wife' ? 'earnWife' : person === 'kollel' ? 'earnKollel' : 'earnStipend');
+      body = `<h2 id="onboard-title">${t('setupEarners')}</h2>
+        ${chipRow('earners', [
+          { id: 'husband', label: t('earnHusband') },
+          { id: 'wife', label: t('earnWife') },
+          { id: 'both', label: t('earnBoth') },
+          { id: 'kollel', label: t('earnKollel') },
+          { id: 'stipend', label: t('earnStipend') },
+        ], draft.earners)}
+        ${who.map((person) => `<p>${t('setupIncome')} · ${escapeHtml(incomeLabel(person))}</p>${chipRow('income-' + person, [
+          { id: 'u4', label: state.lang === 'ru' ? 'до 4 000' : 'עד 4,000' },
+          { id: '4-7', label: '4–7' },
+          { id: '7-10', label: '7–10' },
+          { id: '10-14', label: '10–14' },
+          { id: '14+', label: '14+' },
+        ], draft.income[person] || '')}`).join('')}`;
+    } else if (onboardStep === 4) {
+      if (!draft.toggles) draft.toggles = window.BudgetSetup.defaultToggles(draft);
+      const labels = {
+        tuition: t('expTuition'), gan: t('expGan'), arnona: t('expArnona'), electricity: t('expElectric'),
+        water: t('expWater'), gas: t('expGas'), cellular: t('expCell'), health: t('expHealth'),
+        transport: t('expTransport'), maaser: t('expMaaser'), gemach: t('expGemach'), food: t('expFood'),
+      };
+      body = `<h2 id="onboard-title">${t('setupExpenses')}</h2>
+        <p class="muted">${t('setupFood')}: ${moneyText(window.BudgetSetup.expenseAmount('food', draft))}</p>
+        <div class="setup-chips">${window.BudgetSetup.EXPENSE_KEYS.map((key) => {
+          const amount = window.BudgetSetup.expenseAmount(key, draft);
+          return `<button type="button" class="setup-chip" data-toggle="${key}" aria-pressed="${draft.toggles[key] ? 'true' : 'false'}">${escapeHtml(labels[key])} · ${moneyText(amount)}</button>`;
+        }).join('')}</div>
+        <button type="button" class="btn primary block" id="setup-accept">${t('setupAccept')}</button>`;
+    } else if (onboardStep === 5) {
+      const labels = { pesach: t('yearPesach'), sukkot: t('yearSukkot'), bein: t('yearBein'), clothes: t('yearClothes'), simcha: t('yearSimcha'), kislev: t('yearKislev'), tubishvat: t('yearTu'), lagbaomer: t('yearLag'), school: t('yearSchool') };
+      if (!draft.yearly) draft.yearly = {};
+      body = `<h2 id="onboard-title">${t('setupYearly')}</h2>
+        <p class="muted">${t('yearlyHint')}</p>
+        <div class="setup-chips">${Object.keys(window.SETUP_ESTIMATES.yearly).map((key) => {
+          const amount = window.BudgetSetup.yearlyAmount(key, draft);
+          const on = draft.yearly[key] !== false;
+          return `<button type="button" class="setup-chip" data-year-draft="${key}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(labels[key] || key)} · ${t('estimateMark')}${moneyText(amount)}</button>`;
+        }).join('')}</div>
+        <button type="button" class="btn primary block" id="setup-yearly-accept">${t('setupYearlyAccept')}</button>`;
+    } else if (onboardStep === 6) {
+      body = `<h2 id="onboard-title">${t('setupDebts')}</h2>
+        <div class="setup-chips">
+          <button type="button" class="setup-chip" data-debts="yes" aria-pressed="${draft.debts === 'yes' ? 'true' : 'false'}">${t('debtsYes')}</button>
+          <button type="button" class="setup-chip" data-debts="no" aria-pressed="${draft.debts === 'no' ? 'true' : 'false'}">${t('debtsNo')}</button>
+        </div>`;
+    } else {
+      const built = window.BudgetSetup.buildBudget(Object.assign({}, draft, { toggles: draft.toggles || window.BudgetSetup.defaultToggles(draft) }), todayISO());
+      body = `<h2 id="onboard-title">${t('setupSummary')}</h2>
+        <p class="estimate-banner">${t('setupEstimate')}</p>
+        <p class="muted">${state.lang === 'ru' ? window.SETUP_ESTIMATES.disclaimerRu : window.SETUP_ESTIMATES.disclaimerHe}</p>
+        <div class="stack">${built.sources.slice(0, 8).map((row) => `<div class="kv"><span>${escapeHtml(sourceLabel(row.key))}</span><strong>${t('estimateMark')}${moneyText(row.amount)}</strong></div>`).join('')}</div>
+        <button type="button" class="btn primary block" id="setup-create">${t('setupCreate')}</button>
+        <button type="button" class="btn block" id="onboard-shared" style="margin-top:8px">${t('onboardShared')}</button>`;
+    }
     root.innerHTML = `
       <div class="onboard-card">
-        <div class="onboard-progress">${steps.map((_, i) => `<span class="${i <= onboardStep ? 'on' : ''}"></span>`).join('')}</div>
-        <h2 id="onboard-title">${escapeHtml(step.title)}</h2>
-        <p>${escapeHtml(step.body)}</p>
+        ${langSwitchHtml()}
+        <div class="onboard-progress setup-progress">${Array.from({ length: steps }, (_, i) => `<span class="${i <= onboardStep ? 'on' : ''}"></span>`).join('')}</div>
+        ${body}
         <div class="onboard-actions">
           <button type="button" class="btn ghost" id="onboard-skip">${t('onboardSkip')}</button>
-          <button type="button" class="btn primary" id="onboard-next">${onboardStep >= steps.length - 1 ? t('onboardDone') : t('onboardNext')}</button>
+          <button type="button" class="btn" id="setup-later">${t('setupLater')}</button>
+          ${onboardStep < 4 || onboardStep === 6 ? `<button type="button" class="btn primary" id="onboard-next">${onboardStep === 0 ? t('setupStart') : t('onboardNext')}</button>` : ''}
         </div>
       </div>`;
-    $('#onboard-skip', root).addEventListener('click', finishOnboard);
-    $('#onboard-next', root).addEventListener('click', () => {
-      if (onboardStep >= steps.length - 1) finishOnboard();
-      else {
-        onboardStep += 1;
+    bindLangSwitch(root);
+    root.querySelectorAll('[data-setup-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => setLang(btn.dataset.setupLang));
+    });
+    root.querySelectorAll('[data-year-draft]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.yearDraft;
+        draft.yearly = draft.yearly || {};
+        draft.yearly[key] = draft.yearly[key] === false;
         renderOnboard();
-      }
+      });
+    });
+    const yearlyAccept = $('#setup-yearly-accept', root);
+    if (yearlyAccept) yearlyAccept.addEventListener('click', () => {
+      draft.yearly = draft.yearly || {};
+      Object.keys(window.SETUP_ESTIMATES.yearly).forEach((key) => {
+        if (draft.yearly[key] !== false) draft.yearly[key] = true;
+      });
+      draft.yearlyChosen = true;
+      onboardStep = 6;
+      renderOnboard();
+    });
+    root.querySelectorAll('[data-debts]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.debts = btn.dataset.debts;
+        onboardStep = 7;
+        renderOnboard();
+      });
+    });
+    root.querySelectorAll('.setup-chip[data-value]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const group = btn.parentElement.dataset.setup;
+        const value = btn.dataset.value;
+        if (group === 'family') draft.family = value;
+        else if (group === 'kids') {
+          draft.kids = value;
+          draft.family = value === '0' ? '1-2' : value;
+        }
+        else if (group === 'housing') draft.housing = value;
+        else if (group === 'housingBand') draft.housingBand = value;
+        else if (group === 'earners') draft.earners = value;
+        else if (group && group.indexOf('income-') === 0) draft.income[group.slice(7)] = value;
+        draft.toggles = null;
+        if (group === 'kids') onboardStep = 2;
+        if ((group === 'housing' && (value === 'own' || value === 'parents')) || group === 'housingBand') onboardStep = 3;
+        if (group && group.indexOf('income-') === 0) {
+          const ready = window.BudgetSetup.earners(draft).every((who) => draft.income[who]);
+          if (ready) onboardStep = 4;
+        }
+        renderOnboard();
+      });
+    });
+    root.querySelectorAll('[data-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.toggle;
+        draft.toggles[key] = !draft.toggles[key];
+        renderOnboard();
+      });
+    });
+    const accept = $('#setup-accept', root);
+    if (accept) accept.addEventListener('click', () => { onboardStep = 5; renderOnboard(); });
+    const create = $('#setup-create', root);
+    if (create) create.addEventListener('click', () => { applyQuickStart(draft); finishOnboard(); });
+    $('#onboard-skip', root).addEventListener('click', finishOnboard);
+    $('#setup-later', root).addEventListener('click', () => {
+      if (onboardStep >= 7) finishOnboard();
+      else { onboardStep += 1; renderOnboard(); }
+    });
+    const next = $('#onboard-next', root);
+    if (next) next.addEventListener('click', () => { onboardStep += 1; renderOnboard(); });
+    const shared = $('#onboard-shared', root);
+    if (shared) {
+      shared.addEventListener('click', () => {
+        applyQuickStart(draft);
+        finishOnboard();
+        setView('more');
+        openMorePanel('household');
+      });
+    }
+  }
+
+  function applyQuickStart(draft) {
+    const answers = Object.assign({}, draft, { toggles: draft.toggles || window.BudgetSetup.defaultToggles(draft) });
+    const now = new Date().toISOString();
+    state.setup = state.setup || {};
+    state.setup.answers = answers;
+    state.setup.updatedAt = now;
+    const built = window.BudgetSetup.buildBudget(answers, todayISO());
+    state.plans = state.plans || {};
+    Object.keys(built.plans).forEach((catId) => {
+      if (state.plans[catId] && state.plans[catId].amount && !state.plans[catId].estimate) return;
+      state.plans[catId] = built.plans[catId];
+    });
+    built.recurring.forEach((row) => {
+      if ((state.recurring || []).some((item) => item.id === row.id)) return;
+      state.recurring.push(row);
+    });
+    built.holidays.forEach((row) => {
+      const holiday = (state.holidays || []).find((item) => item.id === row.id);
+      if (!holiday || holiday.planned) return;
+      holiday.planned = row.planned;
+      holiday.updatedAt = row.updatedAt;
+    });
+    if (liveList().length) {
+      state.setup.keptExisting = true;
+      toast(t('setupKept'));
+    }
+    state.setup.generated = true;
+    state.setup.confirmed = state.setup.confirmed || {};
+    persist();
+    setView('home');
+  }
+
+  function paintSetupHome() {
+    const setupBox = $('#home-setup');
+    const questionBox = $('#home-question');
+    if (!setupBox || !questionBox) return;
+    const setup = state.setup || {};
+    if (!setup.generated) {
+      setupBox.classList.add('hidden');
+      questionBox.classList.add('hidden');
+      return;
+    }
+    const pct = window.BudgetSetup.accuracy(setup);
+    setupBox.classList.remove('hidden');
+    setupBox.innerHTML = `<div class="setup-ring" style="--pct:${pct}"><strong>${pct}%</strong></div>
+      <div><strong>${t('accuracyLabel')}</strong><div class="muted">${t('setupEstimate')}</div></div>`;
+    const today = todayISO();
+    const question = window.BudgetSetup.nextQuestion(setup, today);
+    if (!question || setup.questionDoneOn === today) {
+      questionBox.classList.add('hidden');
+      questionBox.innerHTML = '';
+      return;
+    }
+    questionBox.classList.remove('hidden');
+    const incomeQ = question.indexOf('income:') === 0;
+    const bands = question === 'housingAmount'
+      ? [['u2500', state.lang === 'ru' ? 'до 2 500' : 'עד 2,500'], ['2500-4000', '2,500–4,000'], ['4000-5500', '4,000–5,500'], ['5500-7500', '5,500–7,500'], ['7500+', '7,500+']]
+      : incomeQ
+      ? [['u4', state.lang === 'ru' ? 'до 4 000' : 'עד 4,000'], ['4-7', '4–7'], ['7-10', '7–10'], ['10-14', '10–14'], ['14+', '14+']]
+      : [['low', state.lang === 'ru' ? 'меньше' : 'פחות'], ['mid', state.lang === 'ru' ? 'как оценка' : 'כמו ההערכה'], ['high', state.lang === 'ru' ? 'больше' : 'יותר']];
+    const qLabel = question === 'housingAmount' ? t('setupHousingAmount')
+      : question.indexOf('income:') === 0 ? t('setupIncome')
+      : question.indexOf('exp:') === 0 ? t(({ tuition: 'expTuition', gan: 'expGan', arnona: 'expArnona', electricity: 'expElectric', water: 'expWater', gas: 'expGas', cellular: 'expCell', health: 'expHealth', transport: 'expTransport', maaser: 'expMaaser', gemach: 'expGemach', food: 'expFood' })[question.slice(4)] || 'dailyQuestion')
+      : question;
+    questionBox.innerHTML = `<strong>${t('dailyQuestion')}</strong><p>${escapeHtml(qLabel)}</p>
+      <div class="setup-chips">${bands.map(([id, label]) => `<button type="button" class="setup-chip" data-answer="${id}"><bdi dir="ltr">${label}</bdi></button>`).join('')}</div>
+      <button type="button" class="btn ghost" id="question-later">${t('setupLater')}</button>`;
+    questionBox.querySelectorAll('[data-answer]').forEach((btn) => {
+      btn.addEventListener('click', () => answerDailyQuestion(question, btn.dataset.answer));
+    });
+    const later = $('#question-later', questionBox);
+    if (later) later.addEventListener('click', () => {
+      state.setup.questionDoneOn = today;
+      state.setup.updatedAt = new Date().toISOString();
+      persist();
+      paintSetupHome();
+    });
+  }
+
+  function answerDailyQuestion(question, band) {
+    const setup = state.setup;
+    const answers = setup.answers || {};
+    let amount = 0;
+    let entryId = '';
+    if (question === 'housingAmount') {
+      amount = window.SETUP_ESTIMATES.housingMid[band] || window.BudgetSetup.housingAmount(answers);
+      entryId = 'setup-exp-housing';
+    } else if (question.indexOf('income:') === 0) {
+      const who = question.slice(7);
+      amount = window.SETUP_ESTIMATES.incomeMid[band] || window.BudgetSetup.incomeAmount(answers, who);
+      entryId = 'setup-inc-' + who;
+    } else if (question.indexOf('exp:') === 0) {
+      const key = question.slice(4);
+      const base = window.BudgetSetup.expenseAmount(key, answers);
+      amount = band === 'low' ? Math.round(base * 0.8) : band === 'high' ? Math.round(base * 1.2) : base;
+      entryId = 'setup-exp-' + key;
+    }
+    const categoryId = question === 'housingAmount'
+      ? window.SETUP_ESTIMATES.items.housing.categoryId
+      : question.indexOf('income:') === 0
+        ? (window.SETUP_ESTIMATES.incomeCategories[question.slice(7)] || window.SETUP_ESTIMATES.incomeCategories.husband)
+        : (window.SETUP_ESTIMATES.items[question.slice(4)] && window.SETUP_ESTIMATES.items[question.slice(4)].categoryId);
+    if (categoryId && amount > 0) {
+      state.plans = state.plans || {};
+      const prev = state.plans[categoryId] || {};
+      state.plans[categoryId] = {
+        amount,
+        frequency: prev.frequency || 'monthly',
+        estimate: band === 'mid' ? !!prev.estimate : false,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    const entry = state.entries.find((row) => row.id === entryId && !row.deleted);
+    if (entry && amount > 0) {
+      entry.amount = amount;
+      entry.note = '';
+      entry.updatedAt = new Date().toISOString();
+      if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
+    }
+    setup.confirmed = setup.confirmed || {};
+    setup.confirmed[question] = true;
+    setup.questionDoneOn = todayISO();
+    setup.updatedAt = new Date().toISOString();
+    persist();
+    renderHome();
+  }
+
+  function renderYearly() {
+    const answers = (state.setup && state.setup.answers) || { family: '3-4' };
+    const labels = { pesach: t('yearPesach'), sukkot: t('yearSukkot'), bein: t('yearBein'), clothes: t('yearClothes'), simcha: t('yearSimcha'), kislev: t('yearKislev'), tubishvat: t('yearTu'), lagbaomer: t('yearLag'), school: t('yearSchool') };
+    return `<p class="muted">${t('yearlyHint')}</p><div class="setup-chips">${Object.keys(window.SETUP_ESTIMATES.yearly).map((key) => {
+      const amount = window.BudgetSetup.yearlyAmount(key, answers);
+      const on = state.setup && state.setup.answers && state.setup.answers.yearly && state.setup.answers.yearly[key];
+      return `<button type="button" class="setup-chip" data-year="${key}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(labels[key])} · ${moneyText(amount)}</button>`;
+    }).join('')}</div>`;
+  }
+
+  function bindYearly(root) {
+    root.querySelectorAll('[data-year]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.year;
+        const answers = (state.setup && state.setup.answers) || { family: '3-4' };
+        const row = window.SETUP_ESTIMATES.yearly[key];
+        const amount = window.BudgetSetup.yearlyAmount(key, answers);
+        const now = new Date().toISOString();
+        state.plans = state.plans || {};
+        const turningOff = !!(state.plans[row.categoryId] && state.plans[row.categoryId].amount && !state.plans[row.categoryId].deleted);
+        state.plans[row.categoryId] = turningOff
+          ? { amount: 0, frequency: 'yearly', deleted: true, updatedAt: now }
+          : { amount, frequency: 'yearly', estimate: true, updatedAt: now };
+        state.setup = state.setup || {};
+        state.setup.answers = state.setup.answers || {};
+        state.setup.answers.yearly = state.setup.answers.yearly || {};
+        state.setup.answers.yearly[key] = !turningOff;
+        state.setup.confirmed = state.setup.confirmed || {};
+        state.setup.confirmed['year:' + key] = true;
+        state.setup.updatedAt = now;
+        if (row.holidayId) {
+          const holiday = (state.holidays || []).find((item) => item.id === row.holidayId);
+          if (holiday) {
+            holiday.planned = turningOff ? 0 : amount;
+            holiday.updatedAt = now;
+          }
+        }
+        persist();
+        openMorePanel('yearly');
+      });
+    });
+  }
+
+  function renderBills() {
+    const ym = currentYM();
+    const rows = (state.recurring || []).filter((row) => !row.deleted);
+    return `<p class="muted">${t('confirmBillsHint')}</p>
+      <div class="stack">${rows.map((row) => `<div class="kv"><span>${escapeHtml(catName(row.categoryId))}</span><strong>${moneyText(row.amount)}</strong></div>`).join('') || `<div class="empty">${t('noEntries')}</div>`}</div>
+      <button type="button" class="btn primary block" id="confirm-bills">${t('confirmBills')}</button>
+      <p class="muted">${escapeHtml(ym)}</p>`;
+  }
+
+  function bindBills(root) {
+    const btn = $('#confirm-bills', root);
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const ym = currentYM();
+      (state.recurring || []).forEach((r) => {
+        if (r.deleted) return;
+        const setupId = 'setup-exp-' + String(r.id).replace('setup-rec-', '');
+        const exists = state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && (e.recurringId === r.id || e.id === setupId));
+        if (exists) return;
+        const day = String(Math.min(28, Math.max(1, r.day))).padStart(2, '0');
+        const row = {
+          id: ('r-' + r.id + '-' + ym).slice(0, 80),
+          type: 'expense',
+          categoryId: r.categoryId,
+          amount: Number(r.amount),
+          date: ym + '-' + day,
+          note: r.note || '',
+          recurringId: r.id,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        if (window.HouseholdSync) window.HouseholdSync.stampEntry(row);
+        state.entries.push(row);
+      });
+      state.setup = state.setup || {};
+      state.setup.billsMonth = ym;
+      state.setup.updatedAt = new Date().toISOString();
+      persist();
+      toast(t('saved'));
+      closeModal();
+      setView('home');
+    });
+  }
+
+  function merchantCategory(text) {
+    const hay = String(text || '').toLowerCase();
+    const hit = (window.SETUP_ESTIMATES.merchants || []).find((row) => row.keys.some((key) => hay.includes(String(key).toLowerCase())));
+    return hit ? hit.categoryId : 'm-exp-e523f341';
+  }
+
+  function parseBankCsv(text) {
+    const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    return lines.map((line) => {
+      const cols = line.split(/[,;\t]/).map((col) => col.replace(/^"|"$/g, '').trim());
+      const date = cols.map((col) => Store.normalizeImportedDate(col)).find(Boolean) || todayISO();
+      const amountCol = cols.map((col) => Number(String(col).replace(/[₪,\s]/g, ''))).find((n) => Number.isFinite(n) && n !== 0);
+      const merchant = cols.filter((col) => col && !Store.normalizeImportedDate(col) && !Number.isFinite(Number(String(col).replace(/[₪,\s]/g, '')))).join(' ');
+      if (!amountCol) return null;
+      const type = amountCol > 0 && /זיכוי|משכורת|salary/i.test(merchant) ? 'income' : 'expense';
+      return { date, amount: Math.abs(amountCol), merchant, type, categoryId: type === 'income' ? 'm-inc-6af3ee46' : merchantCategory(merchant) };
+    }).filter(Boolean);
+  }
+
+  function renderCsv() {
+    return `<p class="muted">${t('csvHint')}</p>
+      <label for="csv-paste">${t('csvPaste')}</label>
+      <textarea id="csv-paste" rows="6"></textarea>
+      <label class="btn block" for="csv-file">${t('importFile')}<input id="csv-file" type="file" accept=".csv,text/csv" class="sr-only" /></label>
+      <div id="csv-preview" class="stack"></div>
+      <button type="button" class="btn primary block" id="csv-import">${t('csvImport')}</button>`;
+  }
+
+  function bindCsv(root) {
+    let rows = [];
+    const paint = () => {
+      const box = $('#csv-preview', root);
+      box.innerHTML = rows.slice(0, 12).map((row) => `<div class="kv"><span>${escapeHtml(row.date)} · ${escapeHtml(row.merchant || catName(row.categoryId))}</span><strong>${moneyText(row.amount)}</strong></div>`).join('');
+    };
+    $('#csv-paste', root).addEventListener('input', (ev) => { rows = parseBankCsv(ev.target.value); paint(); });
+    $('#csv-file', root).addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (file) { rows = parseBankCsv(await file.text()); paint(); }
+    });
+    $('#csv-import', root).addEventListener('click', () => {
+      const now = new Date().toISOString();
+      rows.forEach((row) => {
+        const entry = { id: Store.uid(), type: row.type, categoryId: row.categoryId, amount: row.amount, date: row.date, note: row.merchant, createdAt: now, updatedAt: now };
+        if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
+        state.entries.push(entry);
+      });
+      persist();
+      toast(t('saved'));
+      closeModal();
+      setView('history');
     });
   }
 
@@ -2179,9 +2997,247 @@
     }
   }
 
+  function goalMonthly(goal) {
+    if (!goal || !goal.targetDate) return Number(goal && goal.monthly) || 0;
+    const end = new Date(goal.targetDate + 'T12:00:00');
+    const now = new Date();
+    const months = Math.max(1, (end.getFullYear() - now.getFullYear()) * 12 + (end.getMonth() - now.getMonth()));
+    return Math.ceil(Math.max(0, Number(goal.target) - Number(goal.saved || 0)) / months);
+  }
+
+  function debtPlanHtml() {
+    if (!window.BudgetGuide) return '';
+    const plan = window.BudgetGuide.debtPlan(state, todayISO());
+    if (!plan.items.length) return '';
+    return `<div class="panel" style="box-shadow:none;margin:0 0 12px">
+      ${plan.debtFree ? `<div class="kv"><span>${t('debtFree')}</span><strong>${escapeHtml(plan.debtFree)}</strong></div>` : ''}
+      ${plan.items.map((row) => `<div class="kv"><span>${escapeHtml(row.name || '')} · ${escapeHtml(urgencyLabel(row.urgency))}</span><strong>${row.payoff ? escapeHtml(row.payoff) : '—'}</strong></div>`).join('')}
+    </div>`;
+  }
+
+  function paintGuideHome() {
+    const safeBox = $('#home-safe');
+    const guideBox = $('#home-guide');
+    if (!safeBox || !guideBox || !window.BudgetGuide) return;
+    const ym = currentYM();
+    const safe = window.BudgetGuide.safeToSpend(state, ym, todayISO());
+    if (safe.planned > 0) {
+      safeBox.classList.remove('hidden');
+      safeBox.innerHTML = `<div class="muted">${t('safeToday')}</div>
+        <div class="value money" dir="ltr">${moneyText(safe.today)}</div>
+        <div class="muted">${t('safeHint')}</div>
+        <div class="kv"><span>${t('plannedLeft')}</span><strong>${moneyText(safe.left)}</strong></div>
+        <div class="kv"><span>${t('leftThisMonth')}</span><strong>${moneyText(Store.mesilaBalances(state, ym, String(new Date().getFullYear())).cashBalance)}</strong></div>`;
+    } else {
+      safeBox.classList.add('hidden');
+      safeBox.innerHTML = '';
+    }
+    const answers = (state.setup && state.setup.answers) || {};
+    const week = Math.floor(Date.now() / 604800000) % window.SETUP_ESTIMATES.principles.length;
+    const principle = window.SETUP_ESTIMATES.principles[week];
+    const upcoming = window.BudgetGuide.upcoming(state, todayISO(), answers);
+    const fund = window.BudgetGuide.yearlyFund(state, String(new Date().getFullYear()));
+    const meeting = (state.meetings && state.meetings[ym]) || {};
+    const billsDue = (state.recurring || []).some((row) => !row.deleted) && (!state.setup || state.setup.billsMonth !== ym);
+    guideBox.classList.remove('hidden');
+    guideBox.innerHTML = `
+      <strong>${t('principleTitle')}</strong>
+      <p>${escapeHtml(state.lang === 'ru' ? principle.ru : principle.he)}</p>
+      <button type="button" class="btn" id="principle-go">${t('onboardNext')}</button>
+      ${billsDue ? `<button type="button" class="btn primary block" id="home-bills" style="margin-top:8px">${t('monthBills')}</button>` : ''}
+      <div class="kv" style="margin-top:10px"><span>${t('fundStatus')}</span><strong>${moneyText(fund.balance)}</strong></div>
+      <div class="muted">${t('yearlyFund')}: ${moneyText(fund.suggested)}</div>
+      <button type="button" class="btn" id="fund-apply">${t('fundApply')}</button>
+      <strong style="display:block;margin-top:12px">${t('timelineTitle')}</strong>
+      ${upcoming.map((row) => `<div class="kv"><span>${escapeHtml(state.lang === 'ru' ? row.ru : row.he)} · ${row.days} ${t('daysLeft')}</span><strong>${moneyText(row.amount)}</strong></div>
+        <div class="muted">${row.covered ? t('fundCovers') : t('fundShort')}</div>`).join('') || `<div class="muted">${t('noEntries')}</div>`}
+      <button type="button" class="btn block" id="home-meeting" style="margin-top:8px">${meeting.conclusion ? t('meetingDone') : t('meetingStart')}</button>`;
+    const go = $('#principle-go', guideBox);
+    if (go) go.addEventListener('click', () => {
+      setView('more');
+      openMorePanel(principle.action === 'snapshot' ? 'snapshot' : principle.action);
+    });
+    const bills = $('#home-bills', guideBox);
+    if (bills) bills.addEventListener('click', () => { setView('more'); openMorePanel('bills'); });
+    const apply = $('#fund-apply', guideBox);
+    if (apply) apply.addEventListener('click', () => {
+      state.funds = state.funds || {};
+      state.funds.yearlyMonthly = fund.suggested;
+      state.fundsUpdatedAt = new Date().toISOString();
+      persist({ settings: 'funds' });
+      toast(t('saved'));
+      renderHome();
+    });
+    const meet = $('#home-meeting', guideBox);
+    if (meet) meet.addEventListener('click', () => { setView('more'); openMorePanel('meeting'); });
+  }
+
+  function renderSnapshot() {
+    const snap = window.BudgetGuide.snapshot(state, currentYM(), String(new Date().getFullYear()));
+    const finding = { gap: t('findingGap'), debtShare: t('findingDebt'), net: t('findingNet'), steady: t('findingSteady') };
+    return `<div class="kv"><span>${t('snapshotIncome')}</span><strong>${moneyText(snap.income)}</strong></div>
+      <div class="kv"><span>${t('snapshotExpense')}</span><strong>${moneyText(snap.expenses)}</strong></div>
+      <div class="kv"><span>${t('snapshotGapNoDebt')}</span><strong>${moneyText(snap.diffNoDebt)}</strong></div>
+      <div class="kv"><span>${t('snapshotGapDebt')}</span><strong>${moneyText(snap.diffDebt)}</strong></div>
+      <div class="kv"><span>${t('debtMonthly')}</span><strong>${moneyText(snap.debtMonthly)}</strong></div>
+      <div class="kv"><span>${t('debtsTitle')}</span><strong>${moneyText(snap.debtTotal)}</strong></div>
+      <div class="kv"><span>${t('netWorth')}</span><strong>${moneyText(snap.netWorth)}</strong></div>
+      <div class="stack" style="margin-top:10px">${snap.findings.map((key) => `<p>${escapeHtml(finding[key] || key)}</p>`).join('')}</div>`;
+  }
+
+  function renderMeeting() {
+    const ym = currentYM();
+    const row = (state.meetings && state.meetings[ym]) || { step: 0, conclusion: '', husband: false, wife: false };
+    const steps = [t('meetingBalance'), t('meetingFund'), t('meetingDebts'), t('meetingPlan'), t('meetingClose')];
+    const m = Store.mesilaBalances(state, ym, String(new Date().getFullYear()));
+    const fund = window.BudgetGuide.yearlyFund(state, String(new Date().getFullYear()));
+    const detail = [
+      moneyText(m.monthlyBalance),
+      moneyText(fund.balance),
+      moneyText(m.debtTotal),
+      moneyText(window.BudgetGuide.planAmount(state, 'monthly')),
+      row.conclusion || '',
+    ];
+    const step = Math.min(4, meetingStep || row.step || 0);
+    return `<p class="muted">${t('meetingHint')}</p>
+      <strong>${escapeHtml(steps[step])}</strong>
+      <p>${escapeHtml(detail[step])}</p>
+      ${step === 4 ? `<label for="meeting-note">${t('meetingClose')}</label><input id="meeting-note" value="${escapeHtml(row.conclusion || '')}" />` : ''}
+      <button type="button" class="btn primary block" id="meeting-next">${step === 4 ? t('meetingDone') : t('meetingNext')}</button>
+      <button type="button" class="btn block" id="meet-husband">${t('confirmHusband')}</button>
+      <button type="button" class="btn block" id="meet-wife">${t('confirmWife')}</button>
+      <p class="muted">${row.husband ? t('confirmHusband') : ''} ${row.wife ? t('confirmWife') : ''}</p>`;
+  }
+
+  function saveMeeting(patch) {
+    const ym = currentYM();
+    state.meetings = state.meetings || {};
+    const prev = state.meetings[ym] || {};
+    state.meetings[ym] = Object.assign({ step: 0, conclusion: '', husband: false, wife: false }, prev, patch, { updatedAt: new Date().toISOString() });
+    persist();
+  }
+
+  function bindMeeting(root) {
+    $('#meeting-next', root).addEventListener('click', () => {
+      const note = $('#meeting-note', root);
+      if (meetingStep >= 4) {
+        saveMeeting({ step: 5, conclusion: note ? note.value : '' });
+        closeModal();
+        setView('home');
+        return;
+      }
+      meetingStep += 1;
+      saveMeeting({ step: meetingStep });
+      openMorePanel('meeting');
+    });
+    $('#meet-husband', root).addEventListener('click', () => { saveMeeting({ husband: true }); openMorePanel('meeting'); });
+    $('#meet-wife', root).addEventListener('click', () => { saveMeeting({ wife: true }); openMorePanel('meeting'); });
+  }
+
+  function renderWishes() {
+    const today = todayISO();
+    const rows = (state.wishes || []).filter((row) => !row.deleted && !row.decided);
+    return `<form id="wish-form" class="stack">
+        <div class="field"><label>${t('debtName')}</label><input name="name" required /></div>
+        <div class="field"><label>${t('amount')}</label><input name="amount" type="number" min="1" required /></div>
+        <div class="setup-chips">
+          <button type="submit" class="setup-chip" name="kind" value="want">${t('wishWant')}</button>
+          <button type="submit" class="setup-chip" name="kind" value="need">${t('wishNeed')}</button>
+        </div>
+      </form>
+      <div class="stack">${rows.map((row) => {
+        const ready = row.kind === 'need' || (Date.now() - Date.parse(row.createdAt)) >= 7 * 86400000;
+        return `<div class="panel" style="box-shadow:none" data-wish="${escapeHtml(row.id)}">
+          <strong>${escapeHtml(row.name)}</strong> · ${moneyText(row.amount)}
+          <div class="muted">${ready ? t('wishStill') : t('wishWait')}</div>
+          ${ready ? `<button type="button" class="btn" data-wish-goal>${t('wishGoal')}</button>
+            <button type="button" class="btn" data-wish-drop>${t('wishDrop')}</button>` : ''}
+        </div>`;
+      }).join('')}</div>`;
+  }
+
+  function bindWishes(root) {
+    $('#wish-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const kind = (ev.submitter && ev.submitter.value) || 'want';
+      state.wishes = state.wishes || [];
+      state.wishes.push({
+        id: Store.uid(),
+        name: String(fd.get('name') || '').trim(),
+        amount: Number(fd.get('amount') || 0),
+        kind,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      persist();
+      openMorePanel('wishes');
+    });
+    root.querySelectorAll('[data-wish]').forEach((card) => {
+      const row = (state.wishes || []).find((item) => item.id === card.dataset.wish);
+      const goalBtn = card.querySelector('[data-wish-goal]');
+      const dropBtn = card.querySelector('[data-wish-drop]');
+      if (goalBtn) goalBtn.addEventListener('click', () => {
+        row.decided = 'goal';
+        row.updatedAt = new Date().toISOString();
+        state.goals.push({ id: Store.uid(), name: row.name, target: row.amount, saved: 0, updatedAt: row.updatedAt });
+        persist();
+        openMorePanel('wishes');
+      });
+      if (dropBtn) dropBtn.addEventListener('click', () => {
+        row.decided = 'drop';
+        row.updatedAt = new Date().toISOString();
+        persist();
+        openMorePanel('wishes');
+      });
+    });
+  }
+
+  function renderDocs() {
+    const docs = window.SETUP_ESTIMATES.documents || [];
+    const have = state.documents || {};
+    const done = docs.filter((row) => have[row.id]).length;
+    return `<p>${t('docsProgress')}: ${done}/${docs.length}</p>
+      <div class="stack">${docs.map((row) => `<label class="legacy-toggle"><input type="checkbox" data-doc="${row.id}" ${have[row.id] ? 'checked' : ''} /> ${escapeHtml(state.lang === 'ru' ? row.ru : row.he)}</label>`).join('')}</div>`;
+  }
+
+  function bindDocs(root) {
+    root.querySelectorAll('[data-doc]').forEach((box) => {
+      box.addEventListener('change', () => {
+        state.documents = state.documents || {};
+        state.documents[box.dataset.doc] = box.checked;
+        state.docsUpdatedAt = new Date().toISOString();
+        persist();
+      });
+    });
+  }
+
+  function renderSplit() {
+    const example = Object.assign({}, window.SETUP_ESTIMATES.splitExample, state.splitRef || {});
+    const actual = window.BudgetGuide.actualSplit(state, currentYM());
+    return `<p class="muted">${t('splitHint')}</p>
+      ${['food', 'housing', 'education', 'other'].map((key) => `<div class="field"><label>${t(key === 'food' ? 'splitFood' : key === 'housing' ? 'splitHousing' : key === 'education' ? 'splitEducation' : 'splitOther')}</label>
+        <input data-split="${key}" type="number" min="0" max="100" value="${example[key] || 0}" />
+        <div class="muted">${actual.shares[key] || 0}%</div></div>`).join('')}
+      <button type="button" class="btn primary block" id="split-save">${t('save')}</button>`;
+  }
+
+  function bindSplit(root) {
+    $('#split-save', root).addEventListener('click', () => {
+      const next = {};
+      root.querySelectorAll('[data-split]').forEach((input) => { next[input.dataset.split] = Number(input.value) || 0; });
+      state.splitRef = next;
+      state.splitUpdatedAt = new Date().toISOString();
+      persist();
+      toast(t('saved'));
+    });
+  }
+
   function maybeShowOnboard() {
     if (localStorage.getItem(ONBOARD_KEY) === '1') return;
+    if (liveList().length) return;
     if (location.hash && location.hash.includes('join=')) return;
+    if ($('#household-join')) return;
     onboardStep = 0;
     renderOnboard();
   }
@@ -2196,10 +3252,8 @@
     const themeBtn = $('#theme-toggle');
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme');
-        const next = cur === 'dark' ? 'light' : cur === 'light' ? '' : 'dark';
-        if (next) localStorage.setItem(THEME_KEY, next);
-        else localStorage.removeItem(THEME_KEY);
+        const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
+        localStorage.setItem(THEME_KEY, next);
         applyTheme();
       });
       themeBtn.addEventListener('contextmenu', (ev) => {
@@ -2215,8 +3269,10 @@
     if (mesilaHelp) {
       mesilaHelp.addEventListener('click', (ev) => {
         ev.preventDefault();
-        ev.stopPropagation();
-        mesilaHelp.focus();
+        const text = $('#mesila-help-text');
+        const open = text && text.classList.contains('hidden');
+        if (text) text.classList.toggle('hidden', !open);
+        mesilaHelp.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
     }
     if (window.HouseholdSync) {
@@ -2236,11 +3292,11 @@
       });
       window.HouseholdSync.start();
       window.addEventListener('hashchange', () => { handleInviteLink(); });
-      handleInviteLink();
+      Promise.resolve(handleInviteLink()).finally(() => maybeShowOnboard());
     }
     setView('home');
     paintSyncStatus();
-    maybeShowOnboard();
+    if (!window.HouseholdSync) maybeShowOnboard();
     const splash = $('#splash');
     if (splash) setTimeout(() => splash.classList.add('hide'), 450);
     if ('serviceWorker' in navigator) {

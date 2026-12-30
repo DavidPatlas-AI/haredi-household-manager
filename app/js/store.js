@@ -82,6 +82,7 @@
       date,
       note: safeText(src.note, 500),
       classification: classification || undefined,
+      payMethod: sanitizePayMethod(src.payMethod) || undefined,
       recurringId: src.recurringId ? safeId(src.recurringId) : undefined,
       createdAt,
       updatedAt: safeText(src.updatedAt, 40) || createdAt,
@@ -111,7 +112,7 @@
     const src = raw && typeof raw === 'object' ? raw : {};
     const kindRaw = String(src.kind || 'bank');
     const kind = kindRaw === 'loan' ? 'bank' : kindRaw;
-    const allowed = new Set(['gemach', 'bank', 'credit', 'overdue', 'other']);
+    const allowed = new Set(['gemach', 'bank', 'credit', 'overdue', 'other', 'rent', 'electric', 'tuition', 'store', 'checks', 'installments']);
     const urgency = Math.round(safeNum(src.urgency, 3));
     return {
       id: safeId(src.id),
@@ -164,7 +165,7 @@
       const amount = Math.max(0, safeNum(src.amount, 0));
       const freq = src.frequency === 'yearly' ? 'yearly' : 'monthly';
       if (!amount && !src.deleted) return;
-      out[catId] = { amount, frequency: freq, updatedAt: safeText(src.updatedAt, 40) || '', deleted: !!src.deleted };
+      out[catId] = { amount, frequency: freq, estimate: src.estimate === true, updatedAt: safeText(src.updatedAt, 40) || '', deleted: !!src.deleted };
     });
     return out;
   }
@@ -174,6 +175,8 @@
     return {
       yearlyMonthly: Math.max(0, safeNum(src.yearlyMonthly, 0)),
       multiYearMonthly: Math.max(0, safeNum(src.multiYearMonthly, 0)),
+      reserveMonthly: Math.max(0, safeNum(src.reserveMonthly, 0)),
+      yearlySetAside: Math.max(0, safeNum(src.yearlySetAside, 0)),
     };
   }
 
@@ -208,6 +211,8 @@
       name: safeText(src.name, 120),
       target: Math.abs(safeNum(src.target, 0)),
       saved: Math.max(0, safeNum(src.saved, 0)),
+      targetDate: safeDate(src.targetDate) || '',
+      monthly: Math.max(0, safeNum(src.monthly, 0)),
       updatedAt: safeText(src.updatedAt, 40) || '',
       deleted: !!src.deleted,
     };
@@ -253,7 +258,7 @@
   function normalizeState(parsed) {
     const base = defaultState();
     const src = parsed && typeof parsed === 'object' ? parsed : {};
-    const holidays = Array.isArray(src.holidays) ? src.holidays.map((h, i) => sanitizeHoliday(h, base.holidays[i])) : base.holidays;
+    const holidays = ensureHolidayPresets(Array.isArray(src.holidays) ? src.holidays.map((h, i) => sanitizeHoliday(h, base.holidays[i])) : base.holidays);
     return {
       version: 2,
       lang: src.lang === 'ru' ? 'ru' : 'he',
@@ -281,6 +286,113 @@
       activity: Array.isArray(src.activity) ? src.activity.map(sanitizeActivity).filter(Boolean).slice(-80) : [],
       checkIn: sanitizeCheckIn(src.checkIn),
       pocketMoney: src.pocketMoney === true,
+      setup: sanitizeSetup(src.setup),
+      wishes: Array.isArray(src.wishes) ? src.wishes.map(sanitizeWish).filter(Boolean) : [],
+      documents: sanitizeDocuments(src.documents),
+      meetings: sanitizeMeetings(src.meetings),
+      classMemory: sanitizeClassMemory(src.classMemory),
+      splitRef: sanitizeSplit(src.splitRef),
+      currency: src.currency === 'USD' ? 'USD' : 'ILS',
+      currencyUpdatedAt: safeText(src.currencyUpdatedAt, 40),
+      docsUpdatedAt: safeText(src.docsUpdatedAt, 40),
+      splitUpdatedAt: safeText(src.splitUpdatedAt, 40),
+      classUpdatedAt: safeText(src.classUpdatedAt, 40),
+    };
+  }
+
+  function sanitizePayMethod(raw) {
+    const s = String(raw || '');
+    return s === 'cash' || s === 'bank' || s === 'credit' ? s : '';
+  }
+
+  function sanitizeWish(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const id = safeId(src.id);
+    if (!id) return null;
+    return {
+      id,
+      name: safeText(src.name, 120),
+      amount: Math.max(0, safeNum(src.amount, 0)),
+      kind: src.kind === 'need' ? 'need' : 'want',
+      createdAt: safeText(src.createdAt, 40) || new Date().toISOString(),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
+      decided: src.decided === 'goal' || src.decided === 'drop' ? src.decided : '',
+    };
+  }
+
+  function sanitizeDocuments(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const id = safeText(key, 40);
+      if (id) out[id] = src[key] === true;
+    });
+    return out;
+  }
+
+  function sanitizeMeetings(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((ym) => {
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const row = src[ym] && typeof src[ym] === 'object' ? src[ym] : {};
+      out[ym] = {
+        step: Math.min(5, Math.max(0, Math.round(safeNum(row.step, 0)))),
+        conclusion: safeText(row.conclusion, 400),
+        husband: row.husband === true,
+        wife: row.wife === true,
+        updatedAt: safeText(row.updatedAt, 40),
+      };
+    });
+    return out;
+  }
+
+  function sanitizeClassMemory(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const cls = sanitizeClassification(src[key]);
+      if (cls) out[knownCategory(key, 'expense')] = cls;
+    });
+    return out;
+  }
+
+  function sanitizeSplit(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const keys = ['food', 'housing', 'education', 'other'];
+    const out = {};
+    keys.forEach((key) => {
+      const n = Math.max(0, Math.min(100, safeNum(src[key], 0)));
+      if (n) out[key] = n;
+    });
+    return out;
+  }
+
+  function ensureHolidayPresets(holidays) {
+    const rows = Array.isArray(holidays) ? holidays.slice() : [];
+    const have = new Set(rows.map((row) => row && row.id));
+    const year = new Date().getFullYear();
+    (window.HOLIDAY_PRESETS || []).forEach((preset) => {
+      if (have.has(preset.id)) return;
+      rows.push({ id: preset.id, categoryId: preset.categoryId, year, planned: 0, updatedAt: '' });
+    });
+    return rows;
+  }
+
+  function sanitizeSetup(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const answers = src.answers && typeof src.answers === 'object' ? src.answers : {};
+    const confirmed = src.confirmed && typeof src.confirmed === 'object' ? src.confirmed : {};
+    return {
+      updatedAt: safeText(src.updatedAt, 40),
+      generated: src.generated === true,
+      answers,
+      confirmed,
+      lastQuestionOn: safeText(src.lastQuestionOn, 12),
+      questionDoneOn: safeText(src.questionDoneOn, 12),
+      billsMonth: safeText(src.billsMonth, 7),
+      keptExisting: src.keptExisting === true,
     };
   }
 
@@ -330,10 +442,15 @@
     };
   }
 
+  function preferredLang() {
+    const list = (typeof navigator !== 'undefined' && (navigator.languages || [navigator.language])) || [];
+    return list.some((lang) => String(lang || '').toLowerCase().startsWith('ru')) ? 'ru' : 'he';
+  }
+
   function defaultState() {
     return {
       version: 2,
-      lang: 'he',
+      lang: preferredLang(),
       entries: [],
       holidays: window.HOLIDAY_PRESETS.map((h) => ({
         id: h.id,
@@ -363,6 +480,17 @@
       activity: [],
       checkIn: { month: '', note: '', updatedAt: '', by: '' },
       pocketMoney: false,
+      setup: sanitizeSetup(null),
+      wishes: [],
+      documents: {},
+      meetings: {},
+      classMemory: {},
+      splitRef: {},
+      currency: 'ILS',
+      currencyUpdatedAt: '',
+      docsUpdatedAt: '',
+      splitUpdatedAt: '',
+      classUpdatedAt: '',
     };
   }
 
@@ -523,6 +651,8 @@
     Object.keys(plans).forEach((catId) => {
       const plan = plans[catId];
       if (!plan || !plan.amount || plan.deleted) return;
+      const cat = (window.BUDGET_CATEGORIES || []).find((c) => c.id === catId);
+      if (cat && cat.type === 'income') return;
       const freq = plan.frequency === 'yearly' ? 'yearly' : 'monthly';
       let actual = 0;
       if (freq === 'monthly') actual = categorySpend(state, catId, ym);
@@ -569,7 +699,7 @@
       const v = Number(parsed.version);
       if (!(v === 1 || v === 2)) return false;
     }
-    const optionalArrays = ['holidays', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables'];
+    const optionalArrays = ['holidays', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables', 'wishes'];
     for (const key of optionalArrays) {
       if (parsed[key] != null && !Array.isArray(parsed[key])) return false;
     }
@@ -815,6 +945,16 @@
     merged.debts = mergeById(local.debts, remote.debts);
     merged.assets = mergeById(local.assets, remote.assets);
     merged.receivables = mergeById(local.receivables, remote.receivables);
+    merged.wishes = mergeById(local.wishes, remote.wishes);
+    merged.documents = pickField(local, remote, 'documents', 'docsUpdatedAt');
+    merged.meetings = mergeMeetings(local.meetings, remote.meetings);
+    merged.classMemory = pickField(local, remote, 'classMemory', 'classUpdatedAt');
+    merged.splitRef = pickField(local, remote, 'splitRef', 'splitUpdatedAt');
+    merged.currency = pickField(local, remote, 'currency', 'currencyUpdatedAt');
+    merged.docsUpdatedAt = newerClock(local, remote, 'docsUpdatedAt');
+    merged.splitUpdatedAt = newerClock(local, remote, 'splitUpdatedAt');
+    merged.classUpdatedAt = newerClock(local, remote, 'classUpdatedAt');
+    merged.currencyUpdatedAt = newerClock(local, remote, 'currencyUpdatedAt');
     merged.members = mergeById(local.members, remote.members);
     merged.activity = mergeById(local.activity, remote.activity)
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
@@ -837,6 +977,9 @@
     merged.maaserUpdatedAt = newerClock(local, remote, 'maaserUpdatedAt');
     merged.pocketUpdatedAt = newerClock(local, remote, 'pocketUpdatedAt');
     merged.settingsUpdatedAt = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '') ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
+    merged.setup = String((remote.setup && remote.setup.updatedAt) || '') > String((local.setup && local.setup.updatedAt) || '')
+      ? remote.setup
+      : local.setup;
     return merged;
   }
 
@@ -861,7 +1004,7 @@
     next.lang = current.lang;
     next.lastCategory = current.lastCategory;
     next.members = (current.members || []).map((member) => Object.assign({}, member));
-    ['entries', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables'].forEach((key) => {
+    ['entries', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables', 'wishes'].forEach((key) => {
       const restoredRows = stampRows(next[key], now);
       next[key] = restoredRows.concat(tombstoneMissing(current[key], restoredRows, now));
     });
@@ -890,7 +1033,26 @@
     next.maaserUpdatedAt = now;
     next.pocketUpdatedAt = now;
     if (next.checkIn) next.checkIn.updatedAt = now;
+    next.docsUpdatedAt = now;
+    next.splitUpdatedAt = now;
+    next.classUpdatedAt = now;
+    next.currencyUpdatedAt = now;
+    Object.keys(next.meetings || {}).forEach((ym) => {
+      next.meetings[ym] = Object.assign({}, next.meetings[ym], { updatedAt: now });
+    });
     return next;
+  }
+
+  function mergeMeetings(localRows, remoteRows) {
+    const out = {};
+    const keys = new Set([...Object.keys(localRows || {}), ...Object.keys(remoteRows || {})]);
+    keys.forEach((key) => {
+      const a = localRows && localRows[key];
+      const b = remoteRows && remoteRows[key];
+      if (a && b) out[key] = String(b.updatedAt || '') > String(a.updatedAt || '') ? b : a;
+      else out[key] = a || b;
+    });
+    return out;
   }
 
   function mergePlans(localPlans, remotePlans) {
