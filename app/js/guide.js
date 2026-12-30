@@ -64,7 +64,7 @@
     const planned = planAmount(state, 'monthly');
     const spent = monthSpend(state, ym);
     const recordedIncome = monthIncome(state, ym);
-    const incomeCap = recordedIncome > 0 ? recordedIncome : plannedIncome(state);
+    const incomeCap = Math.max(plannedIncome(state), recordedIncome);
     const spendCap = incomeCap > 0 ? Math.min(planned || incomeCap, incomeCap) : planned;
     const reserve = Number((state.funds && state.funds.yearlyMonthly) || 0) || Math.round(planAmount(state, 'yearly') / 12);
     const unpaid = unpaidFixed(state, ym);
@@ -115,15 +115,71 @@
     return candidate;
   }
 
+  const HEBREW_YEARLY = { kislev: true, tubishvat: true, pesach: true, lagbaomer: true, sukkot: true };
+
+  function hebrewParts(iso) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-hebrew', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }).formatToParts(new Date(String(iso) + 'T12:00:00Z'));
+      const pick = (type) => {
+        const hit = parts.find((part) => part.type === type);
+        return hit ? hit.value : '';
+      };
+      return { day: Number(pick('day')), month: pick('month') };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function shiftIso(iso, days) {
+    const date = new Date(String(iso) + 'T12:00:00Z');
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  }
+
+  function nextHebrewOccurrence(seedIso, today) {
+    const target = hebrewParts(seedIso);
+    if (!target || !target.month || !target.day) return nextOccurrence(seedIso, today);
+    for (let i = 0; i < 420; i += 1) {
+      const iso = shiftIso(today, i);
+      const parts = hebrewParts(iso);
+      if (parts && parts.month === target.month && parts.day === target.day) return iso;
+    }
+    return nextOccurrence(seedIso, today);
+  }
+
+  function nextYearlyDate(row, today) {
+    if (row && HEBREW_YEARLY[row.key]) return nextHebrewOccurrence(row.date, today);
+    return nextOccurrence(row && row.date, today);
+  }
+
+  function holidayRow(state, holidayId) {
+    if (!holidayId) return null;
+    const rows = (state.holidays || []).filter((row) => row && row.id === holidayId);
+    if (!rows.length) return null;
+    return rows.slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
+  }
+
   function yearlyChoice(state, key) {
     const yearly = window.SETUP_ESTIMATES.yearly[key];
     if (!yearly) return { on: true, amount: 0 };
     const answers = (state.setup && state.setup.answers) || {};
     if (answers.yearly && answers.yearly[key] === false) return { on: false, amount: 0 };
     const plan = state.plans && state.plans[yearly.categoryId];
+    const holiday = holidayRow(state, yearly.holidayId);
+    const planStamp = String((plan && plan.updatedAt) || '');
+    const holidayStamp = String((holiday && holiday.updatedAt) || '');
+    if (holiday && holidayStamp && holidayStamp >= planStamp) {
+      const amount = Number(holiday.planned) || 0;
+      if (amount > 0) return { on: true, amount };
+      if (plan && plan.deleted) return { on: false, amount: 0 };
+    }
     if (plan && (plan.deleted || !(Number(plan.amount) > 0))) return { on: false, amount: 0 };
     if (plan && Number(plan.amount) > 0) return { on: true, amount: Number(plan.amount) };
-    const holiday = yearly.holidayId && (state.holidays || []).find((row) => row.id === yearly.holidayId);
     if (holiday && Number(holiday.planned) > 0) return { on: true, amount: Number(holiday.planned) };
     if (answers.yearlyChosen && answers.yearly && answers.yearly[key] !== true) return { on: false, amount: 0 };
     const amount = window.BudgetSetup ? window.BudgetSetup.yearlyAmount(key, answers) : 0;
@@ -134,7 +190,7 @@
     const now = today || new Date().toISOString().slice(0, 10);
     const fund = yearlyFund(state, now.slice(0, 4));
     return (window.SETUP_ESTIMATES.calendar || [])
-      .map((row) => Object.assign({}, row, { date: nextOccurrence(row.date, now) }))
+      .map((row) => Object.assign({}, row, { date: nextYearlyDate(row, now) }))
       .filter((row) => row.date >= now && yearlyChoice(state, row.key).on)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 3)
@@ -225,5 +281,5 @@
     return { groups, shares, total };
   }
 
-  window.BudgetGuide = { safeToSpend, yearlyFund, upcoming, snapshot, debtPlan, foodPerPerson, paySplit, actualSplit, planAmount };
+  window.BudgetGuide = { safeToSpend, yearlyFund, upcoming, snapshot, debtPlan, foodPerPerson, paySplit, actualSplit, planAmount, yearlyChoice, nextYearlyDate };
 })();

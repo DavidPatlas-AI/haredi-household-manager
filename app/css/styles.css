@@ -961,6 +961,17 @@ summary {
   white-space: normal;
 }
 
+.rejoin-line {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.rejoin-cta {
+  min-height: 48px;
+  font-weight: 700;
+}
+
 #invite-qr {
   display: block;
   margin: 12px auto;

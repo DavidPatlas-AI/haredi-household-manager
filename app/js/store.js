@@ -391,6 +391,7 @@
       updatedAt: safeText(src.updatedAt, 40),
       generated: src.generated === true,
       answers,
+      answersAt: src.answersAt && typeof src.answersAt === 'object' ? src.answersAt : {},
       confirmed,
       lastQuestionOn: safeText(src.lastQuestionOn, 12),
       questionDoneOn: safeText(src.questionDoneOn, 12),
@@ -856,6 +857,7 @@
     gemachBalance,
     gemachTotals,
     mergeHousehold,
+    stampSetupAnswers,
     prepareHouseholdRestore,
     stampOf,
   };
@@ -993,12 +995,65 @@
     return merged;
   }
 
-  function mergeAnswers(older, newer) {
-    const out = Object.assign({}, older || {}, newer || {});
-    ['income', 'toggles', 'yearly', 'exact'].forEach((key) => {
-      if ((older && older[key]) || (newer && newer[key])) {
-        out[key] = Object.assign({}, (older && older[key]) || {}, (newer && newer[key]) || {});
+  function answerLeaves(answers) {
+    const out = {};
+    Object.keys(answers || {}).forEach((key) => {
+      const value = answers[key];
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        Object.keys(value).forEach((child) => { out[key + '.' + child] = value[child]; });
+      } else out[key] = value;
+    });
+    return out;
+  }
+
+  function stampSetupAnswers(setup, now) {
+    if (!setup) return setup;
+    const stamp = now || new Date().toISOString();
+    const next = Object.assign({}, setup.answersAt || {});
+    Object.keys(answerLeaves(setup.answers || {})).forEach((path) => { next[path] = stamp; });
+    setup.answersAt = next;
+    return setup;
+  }
+
+  function mergeAnswers(localSetup, remoteSetup) {
+    const local = (localSetup && localSetup.answers) || {};
+    const remote = (remoteSetup && remoteSetup.answers) || {};
+    const localLeaves = answerLeaves(local);
+    const remoteLeaves = answerLeaves(remote);
+    const localNewerSetup = String((localSetup && localSetup.updatedAt) || '') >= String((remoteSetup && remoteSetup.updatedAt) || '');
+    const paths = new Set([...Object.keys(localLeaves), ...Object.keys(remoteLeaves)]);
+    const leaves = {};
+    paths.forEach((path) => {
+      const localHas = Object.prototype.hasOwnProperty.call(localLeaves, path);
+      const remoteHas = Object.prototype.hasOwnProperty.call(remoteLeaves, path);
+      const lt = String((localSetup && localSetup.answersAt && localSetup.answersAt[path]) || '');
+      const rt = String((remoteSetup && remoteSetup.answersAt && remoteSetup.answersAt[path]) || '');
+      let useRemote = !localHas && remoteHas;
+      if (localHas && remoteHas) {
+        if (lt || rt) useRemote = rt > lt || (rt === lt && !localNewerSetup);
+        else useRemote = !localNewerSetup;
       }
+      leaves[path] = useRemote ? remoteLeaves[path] : localLeaves[path];
+    });
+    const out = {};
+    Object.keys(leaves).forEach((path) => {
+      const dot = path.indexOf('.');
+      if (dot < 0) out[path] = leaves[path];
+      else {
+        const parent = path.slice(0, dot);
+        out[parent] = out[parent] || {};
+        out[parent][path.slice(dot + 1)] = leaves[path];
+      }
+    });
+    return out;
+  }
+
+  function mergeAnswersAt(localSetup, remoteSetup) {
+    const out = Object.assign({}, (remoteSetup && remoteSetup.answersAt) || {}, (localSetup && localSetup.answersAt) || {});
+    Object.keys((remoteSetup && remoteSetup.answersAt) || {}).forEach((key) => {
+      const localStamp = String((localSetup && localSetup.answersAt && localSetup.answersAt[key]) || '');
+      const remoteStamp = String(remoteSetup.answersAt[key] || '');
+      if (remoteStamp >= localStamp) out[key] = remoteSetup.answersAt[key];
     });
     return out;
   }
@@ -1017,7 +1072,8 @@
       updatedAt: newer.updatedAt || older.updatedAt || '',
       generated: !!(local.generated || remote.generated),
       keptExisting: !!(local.keptExisting || remote.keptExisting),
-      answers: mergeAnswers(older.answers, newer.answers),
+      answers: mergeAnswers(local, remote),
+      answersAt: mergeAnswersAt(local, remote),
       confirmed: Object.assign({}, older.confirmed || {}, newer.confirmed || {}),
       lastQuestionOn: newer.lastQuestionOn || older.lastQuestionOn || '',
       questionDoneOn: laterDay(local.questionDoneOn, remote.questionDoneOn),

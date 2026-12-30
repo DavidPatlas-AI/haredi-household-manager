@@ -129,6 +129,15 @@
     return usdActive() ? Math.round(v * Number(state.usdRate) * 100) / 100 : v;
   }
 
+  function moneyFieldValue(n) {
+    const v = toDisplayAmount(n);
+    return String(Math.round(v * 100) / 100);
+  }
+
+  function readMoneyField(raw) {
+    return toStoredAmount(Number(raw) || 0);
+  }
+
   function moneyText(n) {
     const v = toDisplayAmount(n);
     const abs = Math.abs(v);
@@ -347,6 +356,12 @@
     return t('roleOther');
   }
 
+  function syncStatusLabel(status) {
+    if (state.lang === 'ru' && status === 'synced') return t('syncShort');
+    if (state.lang === 'ru' && status === 'syncing') return t('syncShorting');
+    return t(`sync_${status}`) || status;
+  }
+
   function formatSyncTime(iso) {
     const date = new Date(iso);
     if (!iso || Number.isNaN(date.getTime())) return t('syncNever');
@@ -379,8 +394,8 @@
     }
     box.classList.remove('hidden');
     const when = snap.lastSyncAt ? formatSyncTime(snap.lastSyncAt) : t('syncNever');
-    const label = t(`sync_${snap.status}`) || snap.status;
-    box.innerHTML = `${escapeHtml(label)} · ${escapeHtml(t('syncLast'))}: <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
+    const label = syncStatusLabel(snap.status);
+    box.innerHTML = `${escapeHtml(label)} · <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
   }
 
   function classLabel(id) {
@@ -451,6 +466,15 @@
       } else if (m.weightedMonth < 0) {
         status.classList.add('status-warn');
         status.textContent = t('statusWarn');
+      } else if (window.BudgetGuide) {
+        const safe = window.BudgetGuide.safeToSpend(state, ym, todayISO());
+        if (safe.planned > 0 && safe.over) {
+          status.classList.add('status-warn');
+          status.textContent = t('safeOver');
+        } else {
+          status.classList.add('status-ok');
+          status.textContent = t('statusOk');
+        }
       } else {
         status.classList.add('status-ok');
         status.textContent = t('statusOk');
@@ -932,7 +956,7 @@
         <div class="row-between"><strong>${state.lang === 'ru' ? h.ru : h.he}</strong><span class="badge">${year}</span></div>
         <div class="field" style="margin-top:10px">
           <label>${t('planned')}</label>
-          <input type="number" min="0" inputmode="decimal" data-holiday="${escapeHtml(h.id)}" value="${escapeHtml(String(Number(plan.planned) || 0))}" />
+          <input type="number" min="0" inputmode="decimal" data-holiday="${escapeHtml(h.id)}" value="${escapeHtml(moneyFieldValue(Number(plan.planned) || 0))}" />
         </div>
         <div class="kv"><span>${t('actual')}</span><strong>${money(actual)}</strong></div>
         <div class="kv"><span>${t('remaining')}</span><strong>${money(rem)}</strong></div>
@@ -953,10 +977,12 @@
           row = { id, categoryId: preset.categoryId, year, planned: 0 };
           state.holidays.push(row);
         }
-        row.planned = Math.max(0, Number(input.value) || 0);
+        row.planned = Math.max(0, readMoneyField(input.value));
         row.categoryId = preset.categoryId;
         row.year = year;
         row.updatedAt = new Date().toISOString();
+        const yearlyKey = yearlyKeyForHoliday(id);
+        if (yearlyKey) syncYearlyAmount(yearlyKey, row.planned, row.updatedAt, false);
       });
       persist();
       toast(t('saved'));
@@ -1004,7 +1030,7 @@
         id: Store.uid(),
         person: String(fd.get('person') || '').trim(),
         direction: fd.get('direction'),
-        amount: Number(fd.get('amount')),
+        amount: readMoneyField(fd.get('amount')),
         note: String(fd.get('note') || ''),
         repayments: [],
         createdAt: new Date().toISOString(),
@@ -1017,7 +1043,7 @@
     root.querySelectorAll('[data-gemach]').forEach((card) => {
       const id = card.dataset.gemach;
       $('[data-repay]', card).addEventListener('click', () => {
-        const amount = Number($('[data-repay-amount]', card).value);
+        const amount = readMoneyField($('[data-repay-amount]', card).value);
         const g = state.gemachs.find((x) => x.id === id);
         const paid = (g.repayments || []).reduce((s, r) => s + Number(r.amount), 0);
         const remaining = Number(g.amount) - paid;
@@ -1068,7 +1094,7 @@
           ${g.targetDate ? `<div class="kv"><span>${t('goalDate')}</span><strong>${escapeHtml(g.targetDate)}</strong></div>` : ''}
           ${goalMonthly(g) ? `<div class="kv"><span>${t('goalMonthly')}</span><strong>${money(goalMonthly(g))}</strong></div>` : ''}
           <div class="progress"><span style="width:${pct}%"></span></div>
-          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${escapeHtml(String(Number(g.saved) || 0))}" data-goal-saved /></div>
+          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${escapeHtml(moneyFieldValue(Number(g.saved) || 0))}" data-goal-saved /></div>
           <div class="btn-row">
             <button type="button" class="btn primary" data-save-goal>${t('save')}</button>
             <button type="button" class="btn danger" data-del-goal>${t('delete')}</button>
@@ -1090,8 +1116,8 @@
       state.goals.push({
         id: Store.uid(),
         name: String(fd.get('name') || '').trim(),
-        target: Number(fd.get('target')),
-        saved: Number(fd.get('saved') || 0),
+        target: readMoneyField(fd.get('target')),
+        saved: readMoneyField(fd.get('saved') || 0),
         targetDate: String(fd.get('targetDate') || ''),
         monthly: 0,
         updatedAt: new Date().toISOString(),
@@ -1106,7 +1132,7 @@
       const id = card.dataset.goal;
       $('[data-save-goal]', card).addEventListener('click', () => {
         const g = state.goals.find((x) => x.id === id);
-        g.saved = Number($('[data-goal-saved]', card).value) || 0;
+        g.saved = readMoneyField($('[data-goal-saved]', card).value);
         g.updatedAt = new Date().toISOString();
         persist();
         toast(t('saved'));
@@ -1136,7 +1162,7 @@
         return `<div class="panel" style="box-shadow:none;margin:0">
           <div class="row-between"><strong>${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</strong>${over ? `<span class="badge warn">${t('overdue')}</span>` : ''}</div>
           <div class="kv"><span>${t('limitUsed')}</span><strong>${money(used)}</strong></div>
-          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${escapeHtml(c.id)}" value="${escapeHtml(limit === '' ? '' : String(Number(limit) || 0))}" placeholder="0" /></div>
+          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${escapeHtml(c.id)}" value="${escapeHtml(limit === '' ? '' : moneyFieldValue(Number(limit) || 0))}" placeholder="0" /></div>
         </div>`;
       })
       .join('')}<button type="button" class="btn primary block" id="save-limits">${t('save')}</button></div>`;
@@ -1145,7 +1171,7 @@
   function bindLimits(root) {
     $('#save-limits', root).addEventListener('click', () => {
       root.querySelectorAll('[data-limit]').forEach((input) => {
-        const v = Number(input.value);
+        const v = readMoneyField(input.value);
         if (!v) delete state.limits[input.dataset.limit];
         else state.limits[input.dataset.limit] = v;
       });
@@ -1222,14 +1248,14 @@
     return `
       <form id="funds-form" class="stack">
         <div class="field"><label>${t('yearlyFund')}</label>
-          <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlyMonthly || 0))}" /></div>
+          <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.yearlyMonthly || 0))}" /></div>
         <div class="field"><label>${t('fundBalance')}</label>
-          <input name="yearlySetAside" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlySetAside || 0))}" /></div>
+          <input name="yearlySetAside" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.yearlySetAside || 0))}" /></div>
         <p class="muted">${t('fundHint')}</p>
         <div class="field"><label>${t('multiYearFund')}</label>
-          <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.multiYearMonthly || 0))}" /></div>
+          <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.multiYearMonthly || 0))}" /></div>
         <div class="field"><label>${t('reserveFund')}</label>
-          <input name="reserveMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.reserveMonthly || 0))}" /></div>
+          <input name="reserveMonthly" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(funds.reserveMonthly || 0))}" /></div>
         <p class="muted">${t('mesilaNoteYearly')}</p>
         <button type="submit" class="btn primary block">${t('save')}</button>
       </form>`;
@@ -1240,10 +1266,10 @@
       ev.preventDefault();
       const fd = new FormData(ev.target);
       state.funds = {
-        yearlyMonthly: Math.max(0, Number(fd.get('yearlyMonthly')) || 0),
-        multiYearMonthly: Math.max(0, Number(fd.get('multiYearMonthly')) || 0),
-        reserveMonthly: Math.max(0, Number(fd.get('reserveMonthly')) || 0),
-        yearlySetAside: Math.max(0, Number(fd.get('yearlySetAside')) || 0),
+        yearlyMonthly: Math.max(0, readMoneyField(fd.get('yearlyMonthly'))),
+        multiYearMonthly: Math.max(0, readMoneyField(fd.get('multiYearMonthly'))),
+        reserveMonthly: Math.max(0, readMoneyField(fd.get('reserveMonthly'))),
+        yearlySetAside: Math.max(0, readMoneyField(fd.get('yearlySetAside'))),
         yearlyDepositMonth: (state.funds && state.funds.yearlyDepositMonth) || '',
       };
       persist({ settings: 'funds' });
@@ -1292,7 +1318,7 @@
       ev.preventDefault();
       const fd = new FormData(ev.target);
       const categoryId = String(fd.get('categoryId'));
-      const amount = Number(fd.get('amount'));
+      const amount = readMoneyField(fd.get('amount'));
       if (!(amount > 0) || !categoryId) {
         toast(t('required'));
         return;
@@ -1304,6 +1330,8 @@
         updatedAt: new Date().toISOString(),
       };
       syncLinkedBill(categoryId, amount);
+      const yearlyKey = yearlyKeyForCategory(categoryId);
+      if (yearlyKey) syncYearlyAmount(yearlyKey, amount, state.plans[categoryId].updatedAt, false);
       persist();
       toast(t('saved'));
       openMorePanel('plans');
@@ -1315,6 +1343,8 @@
           state.plans[id] = { amount: 0, frequency: state.plans[id].frequency, deleted: true, updatedAt: new Date().toISOString() };
         }
         syncLinkedBill(id, 0);
+        const yearlyKey = yearlyKeyForCategory(id);
+        if (yearlyKey) syncYearlyAmount(yearlyKey, 0, state.plans[id].updatedAt, false);
         persist();
         openMorePanel('plans');
       });
@@ -1368,7 +1398,7 @@
         <div class="kv"><span>${t('liabilitiesTitle')}</span><strong class="money" dir="ltr">${moneyText(m.liabilitiesTotal)}</strong></div>
         <div class="kv"><span>${t('netWorth')}</span><strong class="money" dir="ltr">${moneyText(m.netWorth)}</strong></div>
         <div class="field" style="margin-top:10px"><label>${t('mortgageBalance')}</label>
-          <input id="mortgage-balance" type="number" min="0" step="0.01" value="${escapeHtml(String(state.mortgageBalance || 0))}" /></div>
+          <input id="mortgage-balance" type="number" min="0" step="0.01" value="${escapeHtml(moneyFieldValue(state.mortgageBalance || 0))}" /></div>
         <button type="button" class="btn primary block" id="save-mortgage">${t('save')}</button>
       </div>
       <h3>${t('debtsTitle')}</h3>
@@ -1412,7 +1442,7 @@
     const saveMortgage = $('#save-mortgage', root);
     if (saveMortgage) {
       saveMortgage.addEventListener('click', () => {
-        state.mortgageBalance = Math.max(0, Number($('#mortgage-balance', root).value) || 0);
+        state.mortgageBalance = Math.max(0, readMoneyField($('#mortgage-balance', root).value));
         persist({ settings: 'mortgage' });
         toast(t('saved'));
         openMorePanel('debts');
@@ -1428,7 +1458,7 @@
     $('#debt-form', root).addEventListener('submit', (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
-      const balance = Number(fd.get('balance'));
+      const balance = readMoneyField(fd.get('balance'));
       const kind = String(fd.get('kind') || 'bank');
       const name = String(fd.get('name') || '').trim() || debtKindLabel(kind);
       if (!(balance >= 0)) {
@@ -1441,9 +1471,9 @@
         kind,
         updatedAt: new Date().toISOString(),
         name,
-        original: Number(fd.get('original')) || 0,
+        original: readMoneyField(fd.get('original')),
         balance,
-        monthly: Number(fd.get('monthly')) || 0,
+        monthly: readMoneyField(fd.get('monthly')),
         remainingPayments: Number(fd.get('remainingPayments')) || 0,
         urgency: Number(fd.get('urgency')) || 3,
         note: String(fd.get('note') || ''),
@@ -1462,7 +1492,7 @@
       state.assets.push({
         id: Store.uid(),
         name: String(fd.get('name') || ''),
-        value: Number(fd.get('value')) || 0,
+        value: readMoneyField(fd.get('value')),
         exitPoint: '',
         note: '',
         updatedAt: new Date().toISOString(),
@@ -1478,7 +1508,7 @@
       state.receivables.push({
         id: Store.uid(),
         name: String(fd.get('name') || ''),
-        amount: Number(fd.get('amount')) || 0,
+        amount: readMoneyField(fd.get('amount')),
         dueDate: '',
         note: '',
         updatedAt: new Date().toISOString(),
@@ -1532,7 +1562,7 @@
       state.recurring.push({
         id: Store.uid(),
         categoryId: fd.get('categoryId'),
-        amount: Number(fd.get('amount')),
+        amount: readMoneyField(fd.get('amount')),
         day: Number(fd.get('day')),
         note: String(fd.get('note') || ''),
         updatedAt: new Date().toISOString(),
@@ -2219,11 +2249,14 @@
     const inviteOpen = !!pendingInvitePayload();
     if (snap.mode !== 'household' || needsInvite || foreignInvite || inviteOpen) {
       const showCreate = snap.mode !== 'household' && !needsInvite && !foreignInvite && !inviteOpen;
+      const joinName = needsInvite && snap.memberName ? snap.memberName : t('roleWife');
+      const joinRole = needsInvite && snap.role ? snap.role : 'wife';
       return `
         ${langSwitchHtml()}
-        <p class="muted">${needsInvite ? t('rejoinExplain') : foreignInvite || inviteOpen ? t('joinHousehold') : t('householdIntro')}</p>
+        <p class="${needsInvite ? 'rejoin-line' : 'muted'}" id="rejoin-line">${needsInvite ? t('rejoinLine') : foreignInvite || inviteOpen ? t('joinHousehold') : t('householdIntro')}</p>
+        ${needsInvite ? `<p class="muted">${t('rejoinExplain')}</p>` : ''}
         ${foreignInvite ? `<div class="warn-callout" id="join-other-warn">${t('joinOtherWarn')}</div>` : ''}
-        ${needsInvite ? `<button type="button" class="btn primary block" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
+        ${needsInvite ? `<button type="button" class="btn primary block rejoin-cta" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
         ${showCreate ? `<form id="household-create" class="stack">
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleHusband'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
@@ -2233,11 +2266,11 @@
         </form>` : ''}
         <form id="household-join" class="stack" style="margin-top:16px">
           <div class="field"><label>${t('inviteLink')}</label><input name="invite" required dir="ltr" autocomplete="off" /></div>
-          <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleWife'))}" /></div>
+          <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(joinName)}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
-            <select name="role"><option value="wife">${t('roleWife')}</option><option value="husband">${t('roleHusband')}</option><option value="other">${t('roleOther')}</option></select></div>
+            <select name="role"><option value="wife"${joinRole === 'wife' ? ' selected' : ''}>${t('roleWife')}</option><option value="husband"${joinRole === 'husband' ? ' selected' : ''}>${t('roleHusband')}</option><option value="other"${joinRole === 'other' ? ' selected' : ''}>${t('roleOther')}</option></select></div>
           <div class="field"><label>${t('optionalPassphrase')}</label><input name="passphrase" type="password" autocomplete="current-password" /></div>
-          <button class="btn primary block" type="submit">${t('joinHousehold')}</button>
+          <button class="btn primary block rejoin-cta" type="submit">${needsInvite ? t('joinWithNewLink') : t('joinHousehold')}</button>
         </form>`;
     }
     const invite = window.HouseholdSync.currentInvite();
@@ -2355,7 +2388,7 @@
     if (line && window.HouseholdSync) {
       const snap = window.HouseholdSync.snapshot();
       const when = snap.lastSyncAt ? formatSyncTime(snap.lastSyncAt) : t('syncNever');
-      line.innerHTML = `${escapeHtml(t(`sync_${snap.status}`) || snap.status)} · ${escapeHtml(t('syncLast'))}: <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
+      line.innerHTML = `${escapeHtml(syncStatusLabel(snap.status))} · <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
     }
     fillPendingInvite();
     paintInviteQr(window.HouseholdSync && window.HouseholdSync.currentInvite());
@@ -2783,13 +2816,73 @@
     }
   }
 
+  function yearlyKeyForHoliday(holidayId) {
+    const yearly = (window.SETUP_ESTIMATES && window.SETUP_ESTIMATES.yearly) || {};
+    return Object.keys(yearly).find((key) => yearly[key].holidayId === holidayId) || '';
+  }
+
+  function yearlyKeyForCategory(categoryId) {
+    const yearly = (window.SETUP_ESTIMATES && window.SETUP_ESTIMATES.yearly) || {};
+    return Object.keys(yearly).find((key) => yearly[key].categoryId === categoryId) || '';
+  }
+
+  function preservedYearlyAmount(key) {
+    const row = window.SETUP_ESTIMATES.yearly[key];
+    if (!row) return 0;
+    const plan = state.plans && state.plans[row.categoryId];
+    if (plan && Number(plan.amount) > 0) return Number(plan.amount);
+    const holiday = row.holidayId && (state.holidays || []).find((item) => item.id === row.holidayId && Number(item.planned) > 0);
+    if (holiday) return Number(holiday.planned);
+    const answers = (state.setup && state.setup.answers) || {};
+    return window.BudgetSetup.yearlyAmount(key, answers);
+  }
+
+  function syncYearlyAmount(key, amount, now, estimate) {
+    const row = window.SETUP_ESTIMATES.yearly[key];
+    if (!row) return;
+    const stamp = now || new Date().toISOString();
+    const value = Math.max(0, Number(amount) || 0);
+    state.plans = state.plans || {};
+    const prev = state.plans[row.categoryId] || {};
+    state.plans[row.categoryId] = value > 0
+      ? { amount: value, frequency: 'yearly', estimate: !!estimate, updatedAt: stamp }
+      : { amount: Number(prev.amount) > 0 ? Number(prev.amount) : 0, frequency: 'yearly', deleted: true, estimate: !!prev.estimate, updatedAt: stamp };
+    if (row.holidayId) {
+      let found = false;
+      (state.holidays || []).forEach((holiday) => {
+        if (holiday.id !== row.holidayId) return;
+        found = true;
+        holiday.planned = value;
+        holiday.updatedAt = stamp;
+      });
+      if (!found) {
+        state.holidays = state.holidays || [];
+        state.holidays.push({ id: row.holidayId, categoryId: row.categoryId, year: new Date().getFullYear(), planned: value, updatedAt: stamp });
+      }
+    }
+    state.setup = state.setup || {};
+    state.setup.answers = state.setup.answers || {};
+    state.setup.answers.yearly = state.setup.answers.yearly || {};
+    state.setup.answers.yearly[key] = value > 0;
+    state.setup.answersAt = state.setup.answersAt || {};
+    state.setup.answersAt['yearly.' + key] = stamp;
+    state.setup.updatedAt = stamp;
+  }
+
+  function earnerIncomeAsk(who) {
+    if (who === 'wife') return t('incomeWifeAsk');
+    if (who === 'kollel') return t('incomeKollelAsk');
+    if (who === 'stipend') return t('incomeStipendAsk');
+    return t('incomeHusbandAsk');
+  }
+
   function syncLinkedBill(categoryId, amount) {
     const now = new Date().toISOString();
     (state.recurring || []).forEach((row) => {
       if (!row || row.categoryId !== categoryId) return;
       if (String(row.id).indexOf('setup-rec-') !== 0) return;
+      if (row.deleted && amount > 0) return;
       if (amount > 0) {
-        row.deleted = false;
         row.amount = amount;
       } else {
         row.deleted = true;
@@ -2805,6 +2898,7 @@
     state.setup = state.setup || {};
     state.setup.answers = answers;
     state.setup.updatedAt = now;
+    Store.stampSetupAnswers(state.setup, now);
     const built = window.BudgetSetup.buildBudget(answers, todayISO());
     state.plans = state.plans || {};
     Object.keys(built.plans).forEach((catId) => {
@@ -2861,7 +2955,7 @@
       ? [['u4', state.lang === 'ru' ? 'до 4 000' : 'עד 4,000'], ['4-7', '4–7'], ['7-10', '7–10'], ['10-14', '10–14'], ['14+', '14+']]
       : [['low', state.lang === 'ru' ? 'меньше' : 'פחות'], ['mid', state.lang === 'ru' ? 'как оценка' : 'כמו ההערכה'], ['high', state.lang === 'ru' ? 'больше' : 'יותר']];
     const qLabel = question === 'housingAmount' ? t('setupHousingAmount')
-      : question.indexOf('income:') === 0 ? t('setupIncome')
+      : question.indexOf('income:') === 0 ? earnerIncomeAsk(question.slice(7))
       : question.indexOf('exp:') === 0 ? t(({ tuition: 'expTuition', gan: 'expGan', arnona: 'expArnona', electricity: 'expElectric', water: 'expWater', gas: 'expGas', cellular: 'expCell', health: 'expHealth', transport: 'expTransport', maaser: 'expMaaser', gemach: 'expGemach', food: 'expFood' })[question.slice(4)] || 'dailyQuestion')
       : question;
     questionBox.innerHTML = `<strong>${t('dailyQuestion')}</strong><p>${escapeHtml(qLabel)}</p>
@@ -2943,15 +3037,14 @@
   }
 
   function renderYearly() {
-    const answers = (state.setup && state.setup.answers) || { family: '3-4' };
     const labels = { pesach: t('yearPesach'), sukkot: t('yearSukkot'), bein: t('yearBein'), clothes: t('yearClothes'), simcha: t('yearSimcha'), kislev: t('yearKislev'), tubishvat: t('yearTu'), lagbaomer: t('yearLag'), school: t('yearSchool') };
     return `<p class="muted">${t('yearlyHint')}</p><div class="setup-chips">${Object.keys(window.SETUP_ESTIMATES.yearly).map((key) => {
-      const amount = window.BudgetSetup.yearlyAmount(key, answers);
       const yearlyAnswers = state.setup && state.setup.answers && state.setup.answers.yearly;
-      const plan = state.plans && state.plans[window.SETUP_ESTIMATES.yearly[key].categoryId];
+      const choice = window.BudgetGuide.yearlyChoice(state, key);
       const on = yearlyAnswers && Object.prototype.hasOwnProperty.call(yearlyAnswers, key)
         ? !!yearlyAnswers[key]
-        : !!(plan && Number(plan.amount) > 0 && !plan.deleted);
+        : !!choice.on;
+      const amount = preservedYearlyAmount(key);
       return `<button type="button" class="setup-chip" data-year="${key}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(labels[key])} · ${moneyText(amount)}</button>`;
     }).join('')}</div>`;
   }
@@ -2960,29 +3053,24 @@
     root.querySelectorAll('[data-year]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.year;
-        const answers = (state.setup && state.setup.answers) || { family: '3-4' };
-        const row = window.SETUP_ESTIMATES.yearly[key];
-        const amount = window.BudgetSetup.yearlyAmount(key, answers);
         const now = new Date().toISOString();
-        state.plans = state.plans || {};
-        const turningOff = !!(state.plans[row.categoryId] && state.plans[row.categoryId].amount && !state.plans[row.categoryId].deleted);
-        state.plans[row.categoryId] = turningOff
-          ? { amount: 0, frequency: 'yearly', deleted: true, updatedAt: now }
-          : { amount, frequency: 'yearly', estimate: true, updatedAt: now };
-        state.setup = state.setup || {};
-        state.setup.answers = state.setup.answers || {};
-        state.setup.answers.yearly = state.setup.answers.yearly || {};
-        state.setup.answers.yearly[key] = !turningOff;
+        const turningOff = btn.getAttribute('aria-pressed') === 'true';
+        const kept = preservedYearlyAmount(key);
+        const estimate = window.BudgetSetup.yearlyAmount(key, (state.setup && state.setup.answers) || {});
+        syncYearlyAmount(key, turningOff ? 0 : kept, now, !turningOff && kept === estimate);
+        if (turningOff) {
+          const row = window.SETUP_ESTIMATES.yearly[key];
+          if (row.holidayId) {
+            (state.holidays || []).forEach((holiday) => {
+              if (holiday.id !== row.holidayId) return;
+              holiday.planned = kept;
+              holiday.updatedAt = now;
+            });
+          }
+          if (state.plans[row.categoryId]) state.plans[row.categoryId].amount = kept;
+        }
         state.setup.confirmed = state.setup.confirmed || {};
         state.setup.confirmed['year:' + key] = true;
-        state.setup.updatedAt = now;
-        if (row.holidayId) {
-          const holiday = (state.holidays || []).find((item) => item.id === row.holidayId);
-          if (holiday) {
-            holiday.planned = turningOff ? 0 : amount;
-            holiday.updatedAt = now;
-          }
-        }
         persist();
         openMorePanel('yearly');
       });
@@ -3054,15 +3142,68 @@
     return type === 'income' ? 'inc-other' : 'exp-other';
   }
 
+  function csvDelimiter(line) {
+    const text = String(line || '');
+    let commas = 0;
+    let semis = 0;
+    let tabs = 0;
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '"') quoted = !quoted;
+      else if (!quoted && ch === ',') commas += 1;
+      else if (!quoted && ch === ';') semis += 1;
+      else if (!quoted && ch === '\t') tabs += 1;
+    }
+    if (tabs > commas && tabs > semis) return '\t';
+    if (semis > commas) return ';';
+    return ',';
+  }
+
   function csvCols(line) {
-    return String(line || '').split(/[,;\t]/).map((col) => col.replace(/^"|"$/g, '').trim());
+    const text = String(line || '');
+    const delim = csvDelimiter(text);
+    const cols = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '"') {
+        if (quoted && text[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else quoted = !quoted;
+        continue;
+      }
+      if (!quoted && ch === delim) {
+        cols.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    cols.push(cur.trim());
+    return cols;
   }
 
   function csvMoney(raw) {
-    const text = String(raw || '').replace(/[₪$\s]/g, '');
-    if (!text || !/^-?\d+([.,]\d+)?$/.test(text.replace(/,/g, ''))) return null;
-    const n = Number(text.replace(/,/g, ''));
-    return Number.isFinite(n) && n !== 0 ? n : null;
+    let text = String(raw || '').trim().replace(/[₪$\s]/g, '');
+    if (!text) return null;
+    const wrapped = /^\(.*\)$/.test(text);
+    const negative = wrapped || text.startsWith('-') || text.endsWith('-');
+    text = text.replace(/[()]/g, '').replace(/^-/, '').replace(/-$/, '');
+    const lastComma = text.lastIndexOf(',');
+    const lastDot = text.lastIndexOf('.');
+    if (lastComma >= 0 && lastDot >= 0) {
+      text = lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
+    } else if (lastComma >= 0) {
+      const frac = text.length - lastComma - 1;
+      text = frac === 1 || frac === 2 ? text.replace(',', '.') : text.replace(/,/g, '');
+    }
+    if (!/^\d+(\.\d+)?$/.test(text)) return null;
+    const n = Number(text);
+    if (!Number.isFinite(n) || n === 0) return null;
+    return negative ? -n : n;
   }
 
   function parseBankCsv(text) {
@@ -3097,8 +3238,8 @@
           amount = amount == null ? null : Math.abs(amount);
         }
       } else {
-        const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null);
-        amount = moneyCols.length ? moneyCols[moneyCols.length - 1] : null;
+        const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null && Math.abs(n) < 1000000);
+        amount = moneyCols.length > 1 ? moneyCols[0] : (moneyCols[0] == null ? null : moneyCols[0]);
         type = amount > 0 && /זיכוי|משכורת|salary|credit/i.test(merchant) ? 'income' : 'expense';
         amount = amount == null ? null : Math.abs(amount);
       }
@@ -3344,7 +3485,7 @@
       state.wishes.push({
         id: Store.uid(),
         name: String(fd.get('name') || '').trim(),
-        amount: Number(fd.get('amount') || 0),
+        amount: readMoneyField(fd.get('amount')),
         kind,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
