@@ -69,7 +69,7 @@ a {
   width: min(720px, 100%);
   margin: 0 auto;
   min-height: 100dvh;
-  padding: 16px 16px calc(var(--nav-h) + 28px);
+  padding: 16px 16px calc(var(--nav-h) + 108px);
   position: relative;
 }
 
@@ -87,11 +87,12 @@ a {
 
 .brand {
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 7vw, 2.45rem);
-  line-height: 1.05;
+  font-size: clamp(1.45rem, 5.6vw, 2.45rem);
+  line-height: 1.15;
   color: var(--brand-deep);
   margin: 0;
   letter-spacing: -0.02em;
+  white-space: nowrap;
   animation: rise-in 0.55s ease both;
 }
 
@@ -219,7 +220,7 @@ a {
 
 .fab {
   position: fixed;
-  inset-inline-end: max(16px, calc((100vw - 720px) / 2 + 16px));
+  inset-inline-start: max(16px, calc((100vw - 720px) / 2 + 16px));
   bottom: calc(var(--nav-h) + 18px);
   width: 64px;
   height: 64px;
@@ -254,7 +255,7 @@ a {
 
 #view-reports,
 #view-more {
-  padding-bottom: 28px;
+  padding-bottom: 96px;
 }
 
 .bottom-nav {
@@ -339,6 +340,14 @@ a {
   color: var(--ink-soft);
   font-size: 0.85rem;
   margin-top: 2px;
+}
+
+.money,
+.entry-item .amt,
+.balance-hero .value,
+.stat .v {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .entry-item .amt {
@@ -625,7 +634,8 @@ a {
   height: 240px;
   margin-top: 8px;
   margin-bottom: 12px;
-  padding-bottom: 4px;
+  padding-bottom: 8px;
+  margin-bottom: 24px;
 }
 
 .muted {
@@ -711,6 +721,12 @@ a {
 @keyframes sheet-up {
   from { transform: translateY(24px); opacity: 0.6; }
   to { transform: translateY(0); opacity: 1; }
+}
+
+@media (max-width: 719px) {
+  .chart-wrap {
+    height: 200px;
+  }
 }
 
 @media (min-width: 720px) {

@@ -1,4 +1,4 @@
-const CACHE = 'haredi-budget-v3';
+const CACHE = 'haredi-budget-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -30,14 +30,39 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isAppShell(req, url) {
+  if (req.mode === 'navigate') return true;
+  const path = url.pathname;
+  return path.endsWith('/') || path.endsWith('/index.html') || path.endsWith('.html')
+    || path.endsWith('.js') || path.endsWith('.css') || path.endsWith('.webmanifest');
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (isAppShell(req, url)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)
         .then((res) => {
-          if (res && res.ok && new URL(req.url).origin === self.location.origin) {
+          if (res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(req, copy));
           }

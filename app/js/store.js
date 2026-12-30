@@ -17,9 +17,30 @@
     return String(raw == null ? '' : raw).slice(0, max || 500);
   }
 
+  function isValidISODate(s) {
+    if (!SAFE_DATE.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  }
+
+  function normalizeImportedDate(raw) {
+    if (raw == null || raw === '') return '';
+    const s = String(raw).trim();
+    if (isValidISODate(s.slice(0, 10)) && (s.length === 10 || s[10] === 'T' || s[10] === ' ')) {
+      return s.slice(0, 10);
+    }
+    const m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (m) {
+      const iso = `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+      return isValidISODate(iso) ? iso : '';
+    }
+    return '';
+  }
+
   function safeDate(raw) {
-    const s = String(raw == null ? '' : raw).slice(0, 10);
-    return SAFE_DATE.test(s) ? s : new Date().toISOString().slice(0, 10);
+    const iso = normalizeImportedDate(raw);
+    return iso || new Date().toISOString().slice(0, 10);
   }
 
   function safeNum(raw, fallback) {
@@ -42,7 +63,7 @@
       id: safeId(src.id),
       type,
       categoryId: knownCategory(src.categoryId, type),
-      amount: Math.abs(safeNum(src.amount, 0)),
+      amount: Math.max(0, Math.abs(safeNum(src.amount, 0))),
       date: safeDate(src.date),
       note: safeText(src.note, 500),
       recurringId: src.recurringId ? safeId(src.recurringId) : undefined,
@@ -169,7 +190,8 @@
   }
 
   function monthKey(dateStr) {
-    return String(dateStr || '').slice(0, 7);
+    const s = String(dateStr || '');
+    return /^\d{4}-\d{2}/.test(s) ? s.slice(0, 7) : '';
   }
 
   function entriesForMonth(state, ym) {
@@ -206,12 +228,64 @@
     return JSON.stringify(state, null, 2);
   }
 
+  function isBackupShape(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    if (!Array.isArray(parsed.entries)) return false;
+    if (parsed.version != null && Number(parsed.version) !== 1) return false;
+    const optionalArrays = ['holidays', 'gemachs', 'goals', 'recurring'];
+    for (const key of optionalArrays) {
+      if (parsed[key] != null && !Array.isArray(parsed[key])) return false;
+    }
+    if (parsed.limits != null && (typeof parsed.limits !== 'object' || Array.isArray(parsed.limits))) return false;
+    return true;
+  }
+
+  function parseBackup(jsonText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch (e) {
+      const err = new Error('Invalid backup');
+      err.code = 'INVALID_BACKUP';
+      throw err;
+    }
+    if (!isBackupShape(parsed)) {
+      const err = new Error('Invalid backup');
+      err.code = 'INVALID_BACKUP';
+      throw err;
+    }
+    return normalizeState(parsed);
+  }
+
   function importBackup(jsonText) {
-    const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid backup');
-    const next = normalizeState(parsed);
+    const next = parseBackup(jsonText);
     save(next);
     return next;
+  }
+
+  function entryFingerprint(e) {
+    return [
+      String(e.date || ''),
+      e.type === 'income' ? 'income' : 'expense',
+      String(e.categoryId || ''),
+      Number(e.amount || 0).toFixed(2),
+      String(e.note || '').trim(),
+    ].join('|');
+  }
+
+  function splitDuplicateEntries(existing, incoming) {
+    const seen = new Set((existing || []).map(entryFingerprint));
+    const fresh = [];
+    const duplicates = [];
+    for (const row of incoming || []) {
+      const key = entryFingerprint(row);
+      if (seen.has(key)) duplicates.push(row);
+      else {
+        fresh.push(row);
+        seen.add(key);
+      }
+    }
+    return { fresh, duplicates };
   }
 
   function parseImportRows(rows) {
@@ -227,15 +301,15 @@
 
     const out = [];
     for (const row of rows) {
-      const date = String(row.date || row.תאריך || row.Date || '').slice(0, 10);
+      const date = normalizeImportedDate(row.date || row.תאריך || row.Date || '');
       const typeRaw = String(row.type || row.סוג || row.Type || '').toLowerCase();
       let type = 'expense';
       if (typeRaw.includes('inc') || typeRaw.includes('הכנס') || typeRaw.includes('доход')) type = 'income';
       if (typeRaw.includes('exp') || typeRaw.includes('הוצ') || typeRaw.includes('расход')) type = 'expense';
-      const catName = row.category || row.קטגוריה || row.Category || '';
+      const catName = row.categoryId || row.category || row.קטגוריה || row.Category || '';
       const amount = Number(String(row.amount || row.סכום || row.Amount || '0').replace(/,/g, ''));
       const note = row.note || row.תיאור || row.description || row.Description || '';
-      if (!date || !amount || Number.isNaN(amount)) continue;
+      if (!date || !(amount > 0) || Number.isNaN(amount)) continue;
       const cat = matchCat(catName, type) || (type === 'income' ? cats.find((c) => c.id === 'inc-other') : cats.find((c) => c.id === 'exp-other'));
       out.push({
         id: uid(),
@@ -263,8 +337,12 @@
     maaserSummary,
     exportBackup,
     importBackup,
+    parseBackup,
     parseImportRows,
     normalizeState,
+    isBackupShape,
+    splitDuplicateEntries,
+    normalizeImportedDate,
     safeId,
   };
 })();

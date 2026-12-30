@@ -36,9 +36,24 @@
     Store.save(state);
   }
 
-  function money(n) {
+  function moneyText(n) {
     const v = Number(n) || 0;
-    return `${t('currency')}${v.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'he-IL', { maximumFractionDigits: 0 })}`;
+    const abs = Math.abs(v);
+    const whole = Math.abs(abs - Math.round(abs)) < 0.001;
+    const formatted = abs.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'he-IL', {
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: 2,
+    });
+    return `${v < 0 ? '−' : ''}${t('currency')}${formatted}`;
+  }
+
+  function money(n) {
+    return `<bdi class="money" dir="ltr">${moneyText(n)}</bdi>`;
+  }
+
+  function signedMoney(type, n) {
+    const sign = type === 'income' ? '+' : '−';
+    return `<bdi class="money" dir="ltr">${sign}${moneyText(n)}</bdi>`;
   }
 
   function toast(msg) {
@@ -51,19 +66,42 @@
 
   function hebrewMonthLabel(date = new Date()) {
     try {
-      return new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-u-ca-hebrew' : 'he-u-ca-hebrew', {
+      let label = new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-u-ca-hebrew' : 'he-u-ca-hebrew', {
         month: 'long',
         year: 'numeric',
       }).format(date);
+      if (state.lang === 'ru') {
+        label = label.replace(/\s*г\.\s*/gi, ' ').replace(/\s*AM\b/gi, '').replace(/\s+/g, ' ').trim();
+      }
+      return label;
     } catch {
       return '';
     }
   }
 
+  function hebrewYearOf(dateStr) {
+    const iso = Store.normalizeImportedDate(dateStr) || todayISO();
+    const [y, m, d] = iso.split('-').map(Number);
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-hebrew', { year: 'numeric' }).formatToParts(new Date(y, m - 1, d));
+      const yearPart = parts.find((p) => p.type === 'year');
+      const n = Number(String(yearPart && yearPart.value).replace(/[^\d]/g, ''));
+      return Number.isFinite(n) && n > 0 ? n : y;
+    } catch {
+      return y;
+    }
+  }
+
   function gregorianMonthLabel(ym) {
+    if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return String(ym || '');
     const [y, m] = ym.split('-').map(Number);
     const d = new Date(y, m - 1, 1);
-    return new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-RU' : 'he-IL', { month: 'long', year: 'numeric' }).format(d);
+    if (Number.isNaN(d.getTime()) || d.getMonth() !== m - 1) return String(ym);
+    try {
+      return new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-RU' : 'he-IL', { month: 'long', year: 'numeric' }).format(d);
+    } catch {
+      return String(ym);
+    }
   }
 
   function applyDir() {
@@ -115,17 +153,17 @@
     $('#home-month').textContent = gregorianMonthLabel(ym);
     $('#home-hebrew').textContent = hebrewMonthLabel(new Date());
     const bal = $('#home-balance');
-    bal.textContent = money(balance);
+    bal.textContent = moneyText(balance);
     bal.classList.toggle('pos', balance >= 0);
     bal.classList.toggle('neg', balance < 0);
-    $('#home-income').textContent = money(income);
-    $('#home-expenses').textContent = money(expenses);
+    $('#home-income').textContent = moneyText(income);
+    $('#home-expenses').textContent = moneyText(expenses);
 
     const warnings = [];
     Object.entries(state.limits || {}).forEach(([catId, limit]) => {
       if (!limit) return;
       const used = Store.categorySpend(state, catId, ym);
-      if (used > Number(limit)) warnings.push(`${catLabel(catId, state.lang)}: ${money(used)} / ${money(limit)}`);
+      if (used > Number(limit)) warnings.push(`${catLabel(catId, state.lang)}: ${moneyText(used)} / ${moneyText(limit)}`);
     });
     const warnBox = $('#home-warnings');
     if (warnings.length) {
@@ -153,7 +191,7 @@
         <div class="title">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
         <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
       </div>
-      <div class="amt ${typeClass}">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</div>
+      <div class="amt ${typeClass}">${signedMoney(e.type, e.amount)}</div>
       <div class="entry-actions">
         <button type="button" class="btn ghost" data-action="edit" aria-label="${t('edit')}">${t('edit')}</button>
         <button type="button" class="btn danger" data-action="delete" aria-label="${t('delete')}">${t('delete')}</button>
@@ -182,11 +220,12 @@
   function renderHistory() {
     const monthSel = $('#history-month');
     const catSel = $('#history-category');
-    const months = [...new Set(state.entries.map((e) => Store.monthKey(e.date)))].sort().reverse();
+    const months = [...new Set(state.entries.map((e) => Store.monthKey(e.date)).filter(Boolean))].sort().reverse();
     if (!months.includes(currentYM())) months.unshift(currentYM());
-    const selectedMonth = monthSel.value || currentYM();
+    const selectedMonth = monthSel.dataset.ready === '1' ? monthSel.value : currentYM();
     monthSel.innerHTML = `<option value="">${t('allMonths')}</option>` + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(gregorianMonthLabel(m))}</option>`).join('');
-    monthSel.value = selectedMonth === 'all' ? '' : (months.includes(selectedMonth) ? selectedMonth : currentYM());
+    monthSel.value = selectedMonth === '' || months.includes(selectedMonth) ? selectedMonth : currentYM();
+    monthSel.dataset.ready = '1';
 
     const cats = window.BUDGET_CATEGORIES;
     const selectedCat = catSel.value || '';
@@ -394,11 +433,14 @@
   }
 
   function renderHolidays() {
-    const year = new Date().getFullYear();
+    const year = hebrewYearOf(todayISO());
+    const gregYear = new Date().getFullYear();
     return `<div class="stack">${window.HOLIDAY_PRESETS.map((h) => {
-      const plan = state.holidays.find((x) => x.id === h.id && Number(x.year) === year) || { planned: 0 };
+      const plan = state.holidays.find((x) => x.id === h.id && Number(x.year) === year)
+        || state.holidays.find((x) => x.id === h.id && Number(x.year) === gregYear)
+        || { planned: 0 };
       const actual = state.entries
-        .filter((e) => e.type === 'expense' && e.categoryId === h.categoryId && String(e.date).startsWith(String(year)))
+        .filter((e) => e.type === 'expense' && e.categoryId === h.categoryId && hebrewYearOf(e.date) === year)
         .reduce((s, e) => s + Number(e.amount), 0);
       const rem = Number(plan.planned || 0) - actual;
       const pct = plan.planned ? Math.min(100, Math.round((actual / plan.planned) * 100)) : 0;
@@ -417,7 +459,7 @@
 
   function bindHolidays(root) {
     $('#save-holidays', root).addEventListener('click', () => {
-      const year = new Date().getFullYear();
+      const year = hebrewYearOf(todayISO());
       root.querySelectorAll('[data-holiday]').forEach((input) => {
         const id = input.dataset.holiday;
         const preset = window.HOLIDAY_PRESETS.find((h) => h.id === id);
@@ -426,7 +468,7 @@
           row = { id, categoryId: preset.categoryId, year, planned: 0 };
           state.holidays.push(row);
         }
-        row.planned = Number(input.value) || 0;
+        row.planned = Math.max(0, Number(input.value) || 0);
         row.categoryId = preset.categoryId;
         row.year = year;
       });
@@ -489,8 +531,13 @@
       const id = card.dataset.gemach;
       $('[data-repay]', card).addEventListener('click', () => {
         const amount = Number($('[data-repay-amount]', card).value);
-        if (!amount) return;
         const g = state.gemachs.find((x) => x.id === id);
+        const paid = (g.repayments || []).reduce((s, r) => s + Number(r.amount), 0);
+        const remaining = Number(g.amount) - paid;
+        if (!(amount > 0) || amount > remaining + 0.001) {
+          toast(t('gemachRepayInvalid'));
+          return;
+        }
         g.repayments = g.repayments || [];
         g.repayments.push({ id: Store.uid(), amount, date: todayISO() });
         persist();
@@ -697,22 +744,18 @@
     });
     $('#restore-json', root).addEventListener('change', async (ev) => {
       const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
       if (!file) return;
       try {
         const text = await file.text();
-        const next = Store.importBackup(text);
-        Object.keys(state).forEach((k) => delete state[k]);
-        Object.assign(state, next);
-        window.AppState = state;
-        persist();
-        applyDir();
-        renderStaticLabels();
-        setView(currentView);
+        const next = Store.parseBackup(text);
+        if (!confirm(t('confirmRestore'))) return;
+        applyRestoredState(next);
         toast(t('restoreOk'));
         closeModal();
       } catch (e) {
         console.error(e);
-        toast(t('restoreFail'));
+        toast(e && e.code === 'INVALID_BACKUP' ? t('restoreInvalid') : t('restoreFail'));
       }
     });
     $('#btn-csv', root).addEventListener('click', () => {
@@ -730,22 +773,34 @@
     });
     $('#import-file', root).addEventListener('change', async (ev) => {
       const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
       if (!file) return;
       try {
         const result = await window.BudgetIO.importFile(file);
         if (result.kind === 'backup') {
-          Object.keys(state).forEach((k) => delete state[k]);
-          Object.assign(state, result.state);
+          if (!confirm(t('confirmRestore'))) return;
+          applyRestoredState(result.state);
+          toast(t('restoreOk'));
         } else {
-          state.entries.push(...result.entries);
+          const split = Store.splitDuplicateEntries(state.entries, result.entries);
+          if (!split.fresh.length && split.duplicates.length) {
+            toast(t('importNoneNew'));
+            return;
+          }
+          if (split.duplicates.length) {
+            if (!confirm(t('importDupes'))) return;
+            state.entries.push(...split.fresh);
+          } else {
+            state.entries.push(...split.fresh);
+          }
+          persist();
+          toast(t('importOk'));
+          setView(currentView);
         }
-        persist();
-        toast(t('importOk'));
-        setView(currentView);
         closeModal();
       } catch (e) {
         console.error(e);
-        toast(t('importFail'));
+        toast(e && e.code === 'INVALID_BACKUP' ? t('restoreInvalid') : t('importFail'));
       }
     });
     $('#btn-wipe', root).addEventListener('click', () => {
@@ -772,7 +827,7 @@
     } else {
       entryDraft = blankDraft('expense');
     }
-    $('#modal-title').textContent = t('addEntry');
+    $('#modal-title').textContent = id ? t('editEntry') : t('addEntry');
     $('#modal-body').innerHTML = renderEntryForm();
     bindEntryForm($('#modal-body'));
     openModal();
@@ -849,6 +904,7 @@
 
     root.querySelectorAll('#entry-type [data-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.type === entryDraft.type) return;
         entryDraft.type = btn.dataset.type;
         const first = window.BUDGET_CATEGORIES.find((c) => c.type === entryDraft.type);
         entryDraft.categoryId = first.id;
@@ -863,8 +919,12 @@
       const amount = Number($('#entry-amount', root).value);
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
-      if (!amount || !entryDraft.categoryId) {
+      if (!entryDraft.categoryId || Number.isNaN(amount)) {
         toast(t('required'));
+        return;
+      }
+      if (!(amount > 0)) {
+        toast(t('amountPositive'));
         return;
       }
       if (editId) {
@@ -890,21 +950,31 @@
     const del = $('#delete-entry', root);
     if (del) {
       del.addEventListener('click', () => {
-        deleteEntry(editId);
-        closeModal();
+        if (deleteEntry(editId)) closeModal();
       });
     }
 
     setTimeout(() => $('#entry-amount', root).focus(), 50);
   }
 
+  function applyRestoredState(next) {
+    Object.keys(state).forEach((k) => delete state[k]);
+    Object.assign(state, next);
+    window.AppState = state;
+    persist();
+    applyDir();
+    renderStaticLabels();
+    setView(currentView);
+  }
+
   function deleteEntry(id) {
-    if (!id) return;
-    if (!confirm(t('confirmDelete'))) return;
+    if (!id) return false;
+    if (!confirm(t('confirmDelete'))) return false;
     state.entries = state.entries.filter((e) => e.id !== id);
     persist();
     toast(t('deleted'));
     setView(currentView);
+    return true;
   }
 
   function openModal() {
@@ -954,7 +1024,13 @@
     bindGlobal();
     setView('home');
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW register failed', err));
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch((err) => console.warn('SW register failed', err));
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || window.__swReloaded) return;
+        window.__swReloaded = true;
+        window.location.reload();
+      });
     }
   }
 

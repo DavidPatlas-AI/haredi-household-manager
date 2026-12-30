@@ -23,11 +23,11 @@
 
   function exportCsv(state, lang) {
     const rows = entriesToRows(state, lang);
-    const headers = ['date', 'type', 'category', 'amount', 'note'];
+    const headers = ['date', 'type', 'category', 'categoryId', 'amount', 'note'];
     const lines = [headers.join(',')];
     for (const r of rows) {
       lines.push(
-        [r.date, r.type, `"${String(r.category).replace(/"/g, '""')}"`, r.amount, `"${String(r.note).replace(/"/g, '""')}"`].join(',')
+        [r.date, r.type, `"${String(r.category).replace(/"/g, '""')}"`, r.categoryId, r.amount, `"${String(r.note).replace(/"/g, '""')}"`].join(',')
       );
     }
     const bom = '\uFEFF';
@@ -87,7 +87,7 @@
     const name = (file.name || '').toLowerCase();
     if (name.endsWith('.json')) {
       const text = await file.text();
-      return { kind: 'backup', state: window.BudgetStore.importBackup(text) };
+      return { kind: 'backup', state: window.BudgetStore.parseBackup(text) };
     }
     let rows = [];
     if (name.endsWith('.csv') || file.type.includes('csv') || file.type.includes('text')) {
