@@ -1,7 +1,24 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
 # Household budget app lives in app/. Older archives stay untouched.
+# Functions live in app/netlify/functions/ because [build].base is "app".
+# The static publish folder is app/dist so function source is not served as a public file.
 [build]
   base = "app"
-  publish = "."
-  command = "echo 'Static site — no build step'"
+  publish = "dist"
+  command = "npm install --omit=dev && node scripts/publish-static.mjs"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

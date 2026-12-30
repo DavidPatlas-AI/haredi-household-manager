@@ -371,11 +371,69 @@ window.BUDGET_CATEGORIES = [
     "group": "exp-debt",
     "type": "expense",
     "frequency": "monthly",
-    "he": "תשלומים כווזה",
+    "he": "תשלומי ויזה / כרטיס אשראי",
     "ru": "Платежи по кредитной карте",
     "legacy": false,
     "isDebt": true,
     "isTransfer": false
+  },
+  {
+    "id": "m-exp-gemach-repay",
+    "group": "exp-debt",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "החזר גמ״ח",
+    "ru": "Возврат гемаха",
+    "legacy": false,
+    "isDebt": true,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-bank-repay",
+    "group": "exp-debt",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "החזר הלוואה בנקאית",
+    "ru": "Возврат банковского кредита",
+    "legacy": false,
+    "isDebt": true,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-pocket-husband",
+    "group": "exp-pocket",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "דמי כיס – בעל",
+    "ru": "Карманные — муж",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false,
+    "pocket": true
+  },
+  {
+    "id": "m-exp-pocket-wife",
+    "group": "exp-pocket",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "דמי כיס – אשה",
+    "ru": "Карманные — жена",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false,
+    "pocket": true
+  },
+  {
+    "id": "m-exp-pocket-other",
+    "group": "exp-pocket",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "דמי כיס – בן משפחה",
+    "ru": "Карманные — член семьи",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false,
+    "pocket": true
   },
   {
     "id": "m-exp-b20a3ac5",
@@ -1713,7 +1771,7 @@ window.BUDGET_CATEGORIES = [
     "group": "inc-monthly",
     "type": "income",
     "frequency": "monthly",
-    "he": "שכר / הכנסה – אשה (שכיר / עצמאי, עד 3 שורות)",
+    "he": "שכר / הכנסה – אשה (שכיר / עצמאי)",
     "ru": "Зарплата / доход — жена (наёмная / самозанятая)",
     "legacy": false,
     "isDebt": false,
@@ -1724,7 +1782,7 @@ window.BUDGET_CATEGORIES = [
     "group": "inc-monthly",
     "type": "income",
     "frequency": "monthly",
-    "he": "שכר / הכנסה – בעל (שכיר / עצמאי, עד 3 שורות)",
+    "he": "שכר / הכנסה – בעל (שכיר / עצמאי)",
     "ru": "Зарплата / доход — муж (наёмный / самозанятый)",
     "legacy": false,
     "isDebt": false,
@@ -1902,6 +1960,226 @@ window.BUDGET_CATEGORIES = [
     "frequency": "yearly",
     "he": "קרנות / תמיכות / חג",
     "ru": "Фонды / поддержки / праздник",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-inc-misrad-hadatot",
+    "group": "inc-monthly-other",
+    "type": "income",
+    "frequency": "monthly",
+    "he": "משרד הדתות",
+    "ru": "Министерство по делам религий",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-inc-keren-torah",
+    "group": "inc-yearly-other",
+    "type": "income",
+    "frequency": "yearly",
+    "he": "קרן החזקת תורה",
+    "ru": "Фонд поддержки Торы",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-inc-clothing-allow",
+    "group": "inc-yearly",
+    "type": "income",
+    "frequency": "yearly",
+    "he": "ביגוד",
+    "ru": "Пособие на одежду",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-tr-monthly-to-year",
+    "group": "inc-yearly-other",
+    "type": "income",
+    "frequency": "yearly",
+    "he": "הפרשה מהתקציב החודשי",
+    "ru": "Отчисление из месячного бюджета",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": true
+  },
+  {
+    "id": "m-exp-device-ins",
+    "group": "exp-fixed",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "ביטוח מכשירים",
+    "ru": "Страхование техники",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-car-lease",
+    "group": "exp-fixed",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "ליסינג לרכב",
+    "ru": "Лизинг автомобиля",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-parent-shuttle",
+    "group": "exp-fixed",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "הסעות קבועות / הורים",
+    "ru": "Постоянный транспорт / родители",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-minibar",
+    "group": "exp-fixed",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "מיני בר",
+    "ru": "Мини-бар",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-maamadot",
+    "group": "exp-fixed",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "מעמדות",
+    "ru": "Маамадот",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-coop",
+    "group": "exp-current",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "צרכניה",
+    "ru": "Потребительский кооператив",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-baby",
+    "group": "exp-current",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "מוצרי תינוקות",
+    "ru": "Товары для младенцев",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-lenses",
+    "group": "exp-current",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "עדשות/תמיסות",
+    "ru": "Линзы / растворы",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-email",
+    "group": "exp-variable",
+    "type": "expense",
+    "frequency": "monthly",
+    "he": "דוא״ל",
+    "ru": "Интернет / почта",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-chanukah-food",
+    "group": "exp-kislev",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "תוספת מזון",
+    "ru": "Дополнительная еда",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-purim-gifts",
+    "group": "exp-adar",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "מתנות לפורים",
+    "ru": "Подарки на Пурим",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-pesach-dishes",
+    "group": "exp-nisan",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "כלים",
+    "ru": "Посуда",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-heating",
+    "group": "exp-yearly-ongoing",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "סולר/גז לחימום",
+    "ru": "Солярка / газ для отопления",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-appliance-fix",
+    "group": "exp-yearly-ongoing",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "תיקון מכשירי חשמל",
+    "ru": "Ремонт бытовой техники",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-school-prep",
+    "group": "exp-yearly-ongoing",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "הוצאות לקראת שנה״ל",
+    "ru": "Расходы к учебному году",
+    "legacy": false,
+    "isDebt": false,
+    "isTransfer": false
+  },
+  {
+    "id": "m-exp-courses",
+    "group": "exp-yearly-fixed",
+    "type": "expense",
+    "frequency": "yearly",
+    "he": "קורסים והשתלמויות",
+    "ru": "Курсы и повышение квалификации",
     "legacy": false,
     "isDebt": false,
     "isTransfer": false
@@ -2550,6 +2828,10 @@ window.CATEGORY_GROUPS = {
     "he": "החזרי חובות",
     "ru": "Погашение долгов"
   },
+  "exp-pocket": {
+    "he": "דמי כיס אישיים",
+    "ru": "Личные карманные"
+  },
   "exp-yearly-fixed": {
     "he": "הוצאות שנתיות קבועות",
     "ru": "Годовые постоянные"
@@ -2612,17 +2894,27 @@ window.CATEGORY_GROUPS = {
   }
 };
 
-window.TZEDAKAH_CATEGORY_IDS = new Set(["exp-institution-support", "exp-maaser", "exp-tzedakah", "exp-yeshiva-support", "m-exp-1fb30ac6", "m-exp-4f18f172", "m-exp-8df70f73"]);
-window.DEBT_CATEGORY_IDS = new Set(["exp-gemach-repay", "m-exp-3eb4df5c", "m-exp-96f9fdd0"]);
-window.TRANSFER_CATEGORY_IDS = new Set(["m-tr-2a320d3a", "m-tr-5deae213", "m-tr-d3cfa676"]);
+window.TZEDAKAH_CATEGORY_IDS = new Set(["exp-institution-support", "exp-maaser", "exp-tzedakah", "exp-yeshiva-support", "m-exp-4f18f172", "m-exp-8df70f73", "m-exp-607e35ba", "m-exp-3a373788"]);
+window.DEBT_CATEGORY_IDS = new Set(["exp-gemach-repay", "m-exp-3eb4df5c", "m-exp-96f9fdd0", "m-exp-gemach-repay", "m-exp-bank-repay"]);
+window.TRANSFER_CATEGORY_IDS = new Set(["m-tr-2a320d3a", "m-tr-5deae213", "m-tr-d3cfa676", "m-tr-monthly-to-year"]);
 
 window.HOLIDAY_PRESETS = [
-  { id: 'pesach', categoryId: 'exp-pesach', he: 'פסח', ru: 'Песах' },
-  { id: 'tishrei', categoryId: 'exp-tishrei', he: 'תשרי', ru: 'Тишрей' },
-  { id: 'chanukah', categoryId: 'exp-chanukah', he: 'חנוכה', ru: 'Ханука' },
-  { id: 'purim', categoryId: 'exp-purim', he: 'פורим', ru: 'Пурим' },
-  { id: 'shavuot', categoryId: 'exp-shavuot', he: 'שבועות', ru: 'Шавуот' },
+  { id: 'pesach', groups: ['exp-nisan'], categoryId: 'exp-pesach', he: 'פסח', ru: 'Песах' },
+  { id: 'tishrei', groups: ['exp-tishrei'], categoryId: 'exp-tishrei', he: 'תשרי', ru: 'Тишрей' },
+  { id: 'chanukah', groups: ['exp-kislev'], categoryId: 'exp-chanukah', he: 'חנוכה', ru: 'Ханука' },
+  { id: 'purim', groups: ['exp-adar'], categoryId: 'exp-purim', he: 'פורים', ru: 'Пурим' },
+  { id: 'shavuot', groups: ['exp-sivan'], categoryId: 'exp-shavuot', he: 'שבועות', ru: 'Шавуот' },
 ];
+
+window.holidayCategoryIds = function holidayCategoryIds(preset) {
+  const ids = new Set();
+  if (preset && preset.categoryId) ids.add(preset.categoryId);
+  const groups = new Set((preset && preset.groups) || []);
+  (window.BUDGET_CATEGORIES || []).forEach((c) => {
+    if (groups.has(c.group)) ids.add(c.id);
+  });
+  return ids;
+};
 
 window.EXPENSE_CLASSES = [
   { id: 'mitzvah', he: 'מצוה', ru: 'Мицва' },
@@ -2652,8 +2944,20 @@ window.activeCategories = function activeCategories(type) {
   return window.BUDGET_CATEGORIES.filter((c) => (!type || c.type === type) && !c.legacy);
 };
 
-window.categoriesForPicker = function categoriesForPicker(type, includeLegacy) {
-  return window.BUDGET_CATEGORIES.filter((c) => (!type || c.type === type) && (includeLegacy || !c.legacy));
+window.categoriesForPicker = function categoriesForPicker(type, includeLegacy, opts) {
+  const options = opts || {};
+  const keepId = options.keepId || '';
+  const showPocket = options.showPocket !== false;
+  return window.BUDGET_CATEGORIES.filter((c) => {
+    if (type && c.type !== type) return false;
+    if (c.id === keepId) return true;
+    if (c.pocket && !showPocket) return false;
+    return includeLegacy || !c.legacy;
+  });
+};
+
+window.categoryGroupOrder = function categoryGroupOrder() {
+  return Object.keys(window.CATEGORY_GROUPS || {});
 };
 
 window.isDebtCategory = function isDebtCategory(id) {

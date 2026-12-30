@@ -345,9 +345,8 @@ a {
 
 .entry-item .title {
   font-weight: 650;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .entry-item .sub {
@@ -578,6 +577,17 @@ a {
   color: var(--ink-soft);
 }
 
+.field .legacy-toggle input,
+.legacy-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 18px;
+  accent-color: var(--brand);
+}
+
 .mesila-panel h2 {
   margin: 0 0 6px;
   font-size: 1.05rem;
@@ -601,6 +611,8 @@ a {
   min-height: var(--touch);
   padding: 10px 12px;
   cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cat-option:last-child {
@@ -632,6 +644,7 @@ a {
 .progress > span {
   display: block;
   height: 100%;
+  max-width: 100%;
   background: linear-gradient(90deg, var(--brand), var(--accent));
   width: 0;
   transition: width 0.35s ease;
@@ -764,6 +777,31 @@ a {
   .chart-wrap {
     height: 200px;
   }
+}
+
+.sync-status {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  overflow: visible;
+}
+
+#invite-qr {
+  display: block;
+  margin: 12px auto;
+  background: #fff;
+  border-radius: 12px;
+}
+
+#report-member,
+#history-member {
+  width: 100%;
+  margin-bottom: 8px;
 }
 
 @media (min-width: 720px) {

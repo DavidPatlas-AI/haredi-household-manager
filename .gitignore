@@ -7,3 +7,5 @@ _לסקירה/
 dist/
 build/
 .netlify/
+app/dist/
+app/node_modules/

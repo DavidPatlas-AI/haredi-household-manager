@@ -1,4 +1,4 @@
-const CACHE = 'haredi-budget-v5';
+const CACHE = 'haredi-budget-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -7,9 +7,11 @@ const ASSETS = [
   './js/i18n.js',
   './js/store.js',
   './js/import-export.js',
+  './js/sync.js',
   './js/app.js',
   './vendor/chart.umd.min.js',
   './vendor/xlsx.full.min.js',
+  './vendor/qrcode.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -42,6 +44,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/')) return;
 
   if (isAppShell(req, url)) {
     event.respondWith(

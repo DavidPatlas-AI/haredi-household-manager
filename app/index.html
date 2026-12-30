@@ -26,7 +26,9 @@
 
     <main>
       <section id="view-home" class="view active" aria-label="Home">
+        <div id="home-checkin" class="panel hidden"></div>
         <div class="panel">
+          <div id="sync-status" class="sync-status hidden" aria-live="polite"></div>
           <div class="month-line">
             <strong id="home-month"></strong>
             <span class="hebrew-month" id="home-hebrew"></span>
@@ -71,12 +73,18 @@
             <select id="history-month" class="select" aria-label="Month filter"></select>
             <label class="sr-only" for="history-category" data-i18n="category">קטגוריה</label>
             <select id="history-category" class="select" aria-label="Category filter"></select>
+            <label class="sr-only" for="history-member" data-i18n="memberFilter">בן משפחה</label>
+            <select id="history-member" class="select hidden" aria-label="Member filter"></select>
           </div>
           <div id="history-list" class="list"></div>
         </div>
       </section>
 
       <section id="view-reports" class="view" aria-label="Reports">
+        <div class="panel">
+          <label class="sr-only" for="report-member" data-i18n="memberFilter">בן משפחה</label>
+          <select id="report-member" class="select hidden" aria-label="Member filter"></select>
+        </div>
         <div class="panel">
           <h2 data-i18n="byCategory">פילוח לפי קטגוריה</h2>
           <div class="chart-wrap">
@@ -145,6 +153,8 @@
   <script src="./js/i18n.js"></script>
   <script src="./js/store.js"></script>
   <script src="./js/import-export.js"></script>
+  <script src="./vendor/qrcode.js"></script>
+  <script src="./js/sync.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

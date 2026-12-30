@@ -1,16 +1,24 @@
 # תקציב משפחתי חרדי — Haredi household budget
 
-Static web app (Hebrew default, optional Russian). All data stays on the device (`localStorage`). No server, no paid services, no external CDNs — Chart.js and SheetJS are vendored under `vendor/`.
+Static web app (Hebrew default, optional Russian). Solo use keeps all data on the device (`localStorage`). An optional shared household encrypts the budget in the browser and syncs ciphertext through a Netlify Function. No paid services and no external CDNs — Chart.js, SheetJS, and the QR encoder are vendored under `vendor/`.
 
 ## Netlify publish folder
 
-**Publish directory: `app/`** (the contents of this folder are the site root).
+Repo-root `netlify.toml` sets **base** to `app` and **publish** to `dist`. The build copies the static files into `app/dist`.
 
-If the Netlify site is linked to the whole repository, set **Base directory** to `app`, or use the repo-root `netlify.toml` (already sets `base = "app"`). There is **no build step** — output is these static files as-is.
+**Functions folder: `app/netlify/functions/`** (`household.mjs`, served at `/api/household`).
+
+Shared-account design: `SHARED_ACCOUNT.md`.
 
 ## Run locally
 
-Any static file server from this folder:
+Solo mode works from any static file server in this folder. Shared sync needs the local API server from the repo root:
+
+```bash
+node scripts/local-sync-server.mjs
+```
+
+Or a static server alone:
 
 ```bash
 cd app

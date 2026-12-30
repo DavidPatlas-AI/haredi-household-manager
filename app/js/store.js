@@ -73,7 +73,8 @@
     const date = safeDate(src.date) || safeText(src.date, 32);
     if (!date) return null;
     const classification = type === 'expense' ? sanitizeClassification(src.classification) : '';
-    return {
+    const createdAt = safeText(src.createdAt, 40) || new Date().toISOString();
+    const row = {
       id: safeId(src.id),
       type,
       categoryId: knownCategory(src.categoryId, type),
@@ -82,18 +83,36 @@
       note: safeText(src.note, 500),
       classification: classification || undefined,
       recurringId: src.recurringId ? safeId(src.recurringId) : undefined,
-      createdAt: safeText(src.createdAt, 40) || new Date().toISOString(),
+      createdAt,
+      updatedAt: safeText(src.updatedAt, 40) || createdAt,
     };
+    if (src.memberId) row.memberId = safeId(src.memberId);
+    if (src.memberName) row.memberName = safeText(src.memberName, 80);
+    if (src.deleted) {
+      row.deleted = true;
+      row.deletedAt = safeText(src.deletedAt, 40) || row.updatedAt;
+    }
+    return row;
+  }
+
+  function stampOf(row) {
+    return String((row && (row.updatedAt || row.deletedAt || row.createdAt)) || '');
+  }
+
+  function liveEntries(state) {
+    return (state.entries || []).filter((e) => e && !e.deleted);
   }
 
   function sanitizeDebt(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const kind = String(src.kind || 'loan');
-    const allowed = new Set(['loan', 'overdue', 'other']);
+    const kindRaw = String(src.kind || 'bank');
+    const kind = kindRaw === 'loan' ? 'bank' : kindRaw;
+    const allowed = new Set(['gemach', 'bank', 'credit', 'overdue', 'other']);
     const urgency = Math.round(safeNum(src.urgency, 3));
     return {
       id: safeId(src.id),
-      kind: allowed.has(kind) ? kind : 'loan',
+      kind: allowed.has(kind) ? kind : 'bank',
+      updatedAt: safeText(src.updatedAt, 40) || '',
       name: safeText(src.name, 160),
       original: Math.max(0, safeNum(src.original, 0)),
       balance: Math.max(0, safeNum(src.balance, safeNum(src.original, 0))),
@@ -102,6 +121,7 @@
       dueDate: safeText(src.dueDate, 32),
       urgency: urgency >= 1 && urgency <= 4 ? urgency : 3,
       note: safeText(src.note, 500),
+      deleted: !!src.deleted,
     };
   }
 
@@ -113,6 +133,8 @@
       value: Math.max(0, safeNum(src.value, 0)),
       exitPoint: safeText(src.exitPoint, 120),
       note: safeText(src.note, 500),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -124,6 +146,8 @@
       amount: Math.max(0, safeNum(src.amount, 0)),
       dueDate: safeText(src.dueDate, 32),
       note: safeText(src.note, 500),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -134,9 +158,9 @@
       const catId = knownCategory(key, 'expense');
       const src = raw[key] && typeof raw[key] === 'object' ? raw[key] : { amount: raw[key] };
       const amount = Math.max(0, safeNum(src.amount, 0));
-      if (!amount) return;
       const freq = src.frequency === 'yearly' ? 'yearly' : 'monthly';
-      out[catId] = { amount, frequency: freq };
+      if (!amount && !src.deleted) return;
+      out[catId] = { amount, frequency: freq, updatedAt: safeText(src.updatedAt, 40) || '', deleted: !!src.deleted };
     });
     return out;
   }
@@ -168,6 +192,8 @@
       note: safeText(src.note, 500),
       repayments: Array.isArray(src.repayments) ? src.repayments.map(sanitizeRepayment) : [],
       createdAt: safeText(src.createdAt, 40) || new Date().toISOString(),
+      updatedAt: safeText(src.updatedAt, 40) || safeText(src.createdAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -178,6 +204,8 @@
       name: safeText(src.name, 120),
       target: Math.abs(safeNum(src.target, 0)),
       saved: Math.max(0, safeNum(src.saved, 0)),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -187,8 +215,9 @@
     return {
       id: safeId(src.id || (fallback && fallback.id)),
       categoryId: knownCategory(src.categoryId || (fallback && fallback.categoryId), 'expense'),
-      year: year >= 1970 && year <= 2200 ? year : new Date().getFullYear(),
+      year: (year >= 1970 && year <= 2200) || (year >= 5700 && year <= 5900) ? year : new Date().getFullYear(),
       planned: Math.max(0, safeNum(src.planned, 0)),
+      updatedAt: safeText(src.updatedAt, 40) || '',
     };
   }
 
@@ -201,6 +230,8 @@
       amount: Math.abs(safeNum(src.amount, 0)),
       day: Math.min(28, Math.max(1, day || 1)),
       note: safeText(src.note, 500),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -235,6 +266,57 @@
       assets: Array.isArray(src.assets) ? src.assets.map(sanitizeAsset) : [],
       receivables: Array.isArray(src.receivables) ? src.receivables.map(sanitizeReceivable) : [],
       mortgageBalance: Math.max(0, safeNum(src.mortgageBalance, 0)),
+      lastCategory: sanitizeLastCategory(src.lastCategory),
+      settingsUpdatedAt: safeText(src.settingsUpdatedAt, 40),
+      members: Array.isArray(src.members) ? src.members.map(sanitizeMember).filter(Boolean) : [],
+      activity: Array.isArray(src.activity) ? src.activity.map(sanitizeActivity).filter(Boolean).slice(-80) : [],
+      checkIn: sanitizeCheckIn(src.checkIn),
+      pocketMoney: src.pocketMoney === true,
+    };
+  }
+
+  function sanitizeLastCategory(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    if (src.expense) out.expense = knownCategory(src.expense, 'expense');
+    if (src.income) out.income = knownCategory(src.income, 'income');
+    return out;
+  }
+
+  function sanitizeMember(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const id = safeId(src.id);
+    if (!id) return null;
+    const role = src.role === 'husband' || src.role === 'wife' || src.role === 'other' ? src.role : 'other';
+    return {
+      id,
+      name: safeText(src.name, 80),
+      role,
+      updatedAt: safeText(src.updatedAt, 40) || '',
+    };
+  }
+
+  function sanitizeActivity(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const id = safeId(src.id);
+    if (!id) return null;
+    return {
+      id,
+      at: safeText(src.at, 40) || new Date().toISOString(),
+      memberId: src.memberId ? safeId(src.memberId) : '',
+      memberName: safeText(src.memberName, 80),
+      kind: safeText(src.kind, 40),
+      text: safeText(src.text, 240),
+    };
+  }
+
+  function sanitizeCheckIn(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      month: safeText(src.month, 7),
+      note: safeText(src.note, 400),
+      updatedAt: safeText(src.updatedAt, 40),
+      by: safeText(src.by, 80),
     };
   }
 
@@ -260,6 +342,12 @@
       assets: [],
       receivables: [],
       mortgageBalance: 0,
+      lastCategory: {},
+      settingsUpdatedAt: '',
+      members: [],
+      activity: [],
+      checkIn: { month: '', note: '', updatedAt: '', by: '' },
+      pocketMoney: false,
     };
   }
 
@@ -291,7 +379,7 @@
   }
 
   function entriesForMonth(state, ym) {
-    return state.entries.filter((e) => monthKey(e.date) === ym);
+    return liveEntries(state).filter((e) => monthKey(e.date) === ym);
   }
 
   function sumByType(entries, type) {
@@ -299,7 +387,7 @@
   }
 
   function categorySpend(state, categoryId, ym) {
-    return state.entries
+    return liveEntries(state)
       .filter((e) => e.type === 'expense' && e.categoryId === categoryId && monthKey(e.date) === ym)
       .reduce((s, e) => s + Number(e.amount || 0), 0);
   }
@@ -311,7 +399,7 @@
 
   function entriesForYear(state, year) {
     const y = String(year);
-    return state.entries.filter((e) => yearKey(e.date) === y);
+    return liveEntries(state).filter((e) => yearKey(e.date) === y);
   }
 
   function isTransfer(e) {
@@ -341,9 +429,14 @@
   function mesilaBalances(state, ym, year) {
     const monthEntries = entriesForMonth(state, ym);
     const yearEntriesList = entriesForYear(state, year);
-    const monthlyIncome = sumFiltered(monthEntries, 'income', { includeDebt: true, includeTransfers: false });
-    const monthlyExpenseAll = sumFiltered(monthEntries, 'expense', { includeDebt: true, includeTransfers: false });
-    const monthlyExpenseNoDebt = sumFiltered(monthEntries, 'expense', { includeDebt: false, includeTransfers: false });
+    const cashIncome = sumFiltered(monthEntries, 'income', { includeDebt: true, includeTransfers: false });
+    const cashExpenseAll = sumFiltered(monthEntries, 'expense', { includeDebt: true, includeTransfers: false });
+    const cashBalance = cashIncome - cashExpenseAll;
+
+    const monthlyOnly = monthEntries.filter((e) => catFrequency(e.categoryId) !== 'yearly');
+    const monthlyIncome = sumFiltered(monthlyOnly, 'income', { includeDebt: true, includeTransfers: false });
+    const monthlyExpenseAll = sumFiltered(monthlyOnly, 'expense', { includeDebt: true, includeTransfers: false });
+    const monthlyExpenseNoDebt = sumFiltered(monthlyOnly, 'expense', { includeDebt: false, includeTransfers: false });
     const monthlyDebt = monthlyExpenseAll - monthlyExpenseNoDebt;
     const monthlyBalance = monthlyIncome - monthlyExpenseAll;
     const monthlyBalanceNoDebt = monthlyIncome - monthlyExpenseNoDebt;
@@ -363,13 +456,18 @@
     const weightedMonthNoDebt = weightedYearNoDebt / 12;
 
     const funds = sanitizeFunds(state.funds);
-    const debtMonthly = (state.debts || []).reduce((s, d) => s + Number(d.monthly || 0), 0);
-    const debtTotal = (state.debts || []).reduce((s, d) => s + Number(d.balance || 0), 0);
-    const assetsTotal = (state.assets || []).reduce((s, a) => s + Number(a.value || 0), 0)
-      + (state.receivables || []).reduce((s, r) => s + Number(r.amount || 0), 0);
-    const liabilitiesTotal = debtTotal + Math.max(0, Number(state.mortgageBalance || 0));
+    const debtMonthly = (state.debts || []).filter((d) => !d.deleted).reduce((s, d) => s + Number(d.monthly || 0), 0);
+    const debtTotal = (state.debts || []).filter((d) => !d.deleted).reduce((s, d) => s + Number(d.balance || 0), 0);
+    const gemach = gemachTotals(state);
+    const assetsTotal = (state.assets || []).filter((a) => !a.deleted).reduce((s, a) => s + Number(a.value || 0), 0)
+      + (state.receivables || []).filter((r) => !r.deleted).reduce((s, r) => s + Number(r.amount || 0), 0)
+      + gemach.lent;
+    const liabilitiesTotal = debtTotal + Math.max(0, Number(state.mortgageBalance || 0)) + gemach.owed;
 
     return {
+      cashIncome,
+      cashExpenseAll,
+      cashBalance,
       monthlyIncome,
       monthlyExpenseAll,
       monthlyExpenseNoDebt,
@@ -408,7 +506,7 @@
     const rows = [];
     Object.keys(plans).forEach((catId) => {
       const plan = plans[catId];
-      if (!plan || !plan.amount) return;
+      if (!plan || !plan.amount || plan.deleted) return;
       const freq = plan.frequency === 'yearly' ? 'yearly' : 'monthly';
       let actual = 0;
       if (freq === 'monthly') actual = categorySpend(state, catId, ym);
@@ -430,13 +528,13 @@
 
   function maaserSummary(state, ymOrYear, mode) {
     const rate = state.maaserRate || 0.1;
-    let entries = state.entries;
+    let entries = liveEntries(state);
     if (mode === 'month') {
       entries = entries.filter((e) => monthKey(e.date) === ymOrYear);
     } else {
       entries = entries.filter((e) => String(e.date).startsWith(String(ymOrYear)));
     }
-    const income = sumByType(entries, 'income');
+    const income = sumFiltered(entries, 'income', { includeDebt: true, includeTransfers: false });
     const given = entries
       .filter((e) => e.type === 'expense' && window.TZEDAKAH_CATEGORY_IDS.has(e.categoryId))
       .reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -499,16 +597,13 @@
   }
 
   function splitDuplicateEntries(existing, incoming) {
-    const seen = new Set((existing || []).map(entryFingerprint));
+    const seen = new Set((existing || []).filter((e) => e && !e.deleted).map(entryFingerprint));
     const fresh = [];
     const duplicates = [];
     for (const row of incoming || []) {
       const key = entryFingerprint(row);
       if (seen.has(key)) duplicates.push(row);
-      else {
-        fresh.push(row);
-        seen.add(key);
-      }
+      else fresh.push(row);
     }
     return { fresh, duplicates };
   }
@@ -582,5 +677,103 @@
     splitDuplicateEntries,
     normalizeImportedDate,
     safeId,
+    liveEntries,
+    gemachBalance,
+    gemachTotals,
+    mergeHousehold,
+    stampOf,
   };
+
+  function gemachBalance(g) {
+    const paid = (g.repayments || []).reduce((s, r) => s + Number(r.amount || 0), 0);
+    return Math.max(0, Number(g.amount || 0) - paid);
+  }
+
+  function gemachTotals(state) {
+    let owed = 0;
+    let lent = 0;
+    (state.gemachs || []).filter((g) => !g.deleted).forEach((g) => {
+      const bal = gemachBalance(g);
+      if (g.direction === 'lent') lent += bal;
+      else owed += bal;
+    });
+    return { owed, lent };
+  }
+
+  function newer(a, b) {
+    return stampOf(b) > stampOf(a) ? b : a;
+  }
+
+  function mergeById(localRows, remoteRows) {
+    const map = new Map();
+    (localRows || []).forEach((row) => {
+      if (row && row.id) map.set(row.id, row);
+    });
+    (remoteRows || []).forEach((row) => {
+      if (!row || !row.id) return;
+      const prev = map.get(row.id);
+      map.set(row.id, prev ? newer(prev, row) : row);
+    });
+    return Array.from(map.values());
+  }
+
+  function mergeHousehold(localState, remoteState) {
+    const local = normalizeState(localState);
+    const remote = normalizeState(remoteState);
+    const remoteNewer = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '');
+    const base = remoteNewer ? remote : local;
+    const merged = normalizeState(base);
+    merged.lang = local.lang;
+    merged.entries = mergeById(local.entries, remote.entries);
+    merged.holidays = mergeHolidays(local.holidays, remote.holidays);
+    merged.gemachs = mergeById(local.gemachs, remote.gemachs);
+    merged.goals = mergeById(local.goals, remote.goals);
+    merged.recurring = mergeById(local.recurring, remote.recurring);
+    merged.debts = mergeById(local.debts, remote.debts);
+    merged.assets = mergeById(local.assets, remote.assets);
+    merged.receivables = mergeById(local.receivables, remote.receivables);
+    merged.members = mergeById(local.members, remote.members);
+    merged.activity = mergeById(local.activity, remote.activity)
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .slice(-80);
+    if (String((remote.checkIn && remote.checkIn.updatedAt) || '') > String((local.checkIn && local.checkIn.updatedAt) || '')) {
+      merged.checkIn = remote.checkIn;
+    } else {
+      merged.checkIn = local.checkIn;
+    }
+    merged.lastCategory = local.lastCategory;
+    merged.settingsUpdatedAt = remoteNewer ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
+    merged.plans = mergePlans(local.plans, remote.plans);
+    merged.limits = remoteNewer ? remote.limits : local.limits;
+    merged.funds = remoteNewer ? remote.funds : local.funds;
+    merged.mortgageBalance = remoteNewer ? remote.mortgageBalance : local.mortgageBalance;
+    merged.maaserRate = remoteNewer ? remote.maaserRate : local.maaserRate;
+    merged.pocketMoney = remoteNewer ? remote.pocketMoney : local.pocketMoney;
+    return merged;
+  }
+
+  function mergePlans(localPlans, remotePlans) {
+    const out = {};
+    const keys = new Set([...Object.keys(localPlans || {}), ...Object.keys(remotePlans || {})]);
+    keys.forEach((key) => {
+      const a = localPlans && localPlans[key];
+      const b = remotePlans && remotePlans[key];
+      if (a && b) out[key] = stampOf(b) > stampOf(a) ? b : a;
+      else out[key] = a || b;
+    });
+    return out;
+  }
+
+  function mergeHolidays(localRows, remoteRows) {
+    const map = new Map();
+    const keyOf = (h) => `${h.id}|${h.year}`;
+    (localRows || []).forEach((h) => map.set(keyOf(h), h));
+    (remoteRows || []).forEach((h) => {
+      const key = keyOf(h);
+      const prev = map.get(key);
+      if (!prev) map.set(key, h);
+      else map.set(key, newer(prev, h));
+    });
+    return Array.from(map.values());
+  }
 })();

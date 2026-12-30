@@ -1,10 +1,14 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
-# Publish this folder as the site.
-# Netlify UI: set Base directory = `app` (publish is `.` below).
+# Used when the Netlify base directory is this folder.
+# Functions directory: netlify/functions (this folder holds household.mjs).
 [build]
-  publish = "."
-  command = "echo 'Static site — no build step'"
+  publish = "dist"
+  command = "npm install --omit=dev && node scripts/publish-static.mjs"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"
