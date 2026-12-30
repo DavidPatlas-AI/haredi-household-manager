@@ -2,8 +2,8 @@
   const C = () => window.SETUP_ESTIMATES;
 
   function peopleOf(answers) {
-    if (answers && answers.family && C().people[answers.family]) return C().people[answers.family];
     if (answers && answers.kids != null && answers.kids !== '') return kidsOf(answers) + 2;
+    if (answers && answers.family && C().people[answers.family]) return C().people[answers.family];
     return 4;
   }
 
@@ -58,7 +58,9 @@
     const kids = kidsOf(answers);
     const on = {};
     EXPENSE_KEYS.forEach((key) => {
-      on[key] = key === 'tuition' || key === 'gan' ? kids > 0 : true;
+      if (key === 'tuition' || key === 'gan') on[key] = kids > 0;
+      else if (key === 'gemach') on[key] = answers && answers.debts === 'yes';
+      else on[key] = true;
     });
     return on;
   }
@@ -99,7 +101,8 @@
     if (setup.lastQuestionOn === today && setup.questionDoneOn === today) return null;
     const confirmed = setup.confirmed || {};
     const order = [];
-    if ((setup.answers.housing === 'rent' || setup.answers.housing === 'mortgage') && !confirmed.housingAmount) order.push('housingAmount');
+    const housingKnown = !!(setup.answers.housingBand || setup.answers.housingExact);
+    if ((setup.answers.housing === 'rent' || setup.answers.housing === 'mortgage') && !confirmed.housingAmount && !housingKnown) order.push('housingAmount');
     earners(setup.answers || {}).forEach((who) => {
       if (!confirmed['income:' + who]) order.push('income:' + who);
     });

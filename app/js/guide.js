@@ -22,14 +22,35 @@
   }
 
   function unpaidFixed(state, ym) {
-    const recorded = new Set();
-    window.BudgetStore.entriesForMonth(state, ym).forEach((e) => {
-      if (e.recurringId) recorded.add(e.recurringId);
-      recorded.add(e.categoryId);
-    });
+    const entries = window.BudgetStore.entriesForMonth(state, ym).filter((e) => e.type === 'expense');
+    const claimed = new Set();
     return live(state.recurring).reduce((sum, row) => {
-      if (recorded.has(row.id) || recorded.has(row.categoryId)) return sum;
-      return sum + Number(row.amount || 0);
+      let paid = 0;
+      entries.forEach((entry) => {
+        if (claimed.has(entry.id)) return;
+        const linked = entry.recurringId && entry.recurringId === row.id;
+        const sameCategory = !entry.recurringId && entry.categoryId === row.categoryId;
+        if (!linked && !sameCategory) return;
+        claimed.add(entry.id);
+        paid += Number(entry.amount || 0);
+      });
+      return sum + Math.max(0, Number(row.amount || 0) - paid);
+    }, 0);
+  }
+
+  function monthIncome(state, ym) {
+    return window.BudgetStore.entriesForMonth(state, ym)
+      .filter((e) => e.type === 'income')
+      .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  }
+
+  function plannedIncome(state) {
+    return Object.keys(state.plans || {}).reduce((sum, id) => {
+      const plan = state.plans[id];
+      if (!plan || plan.deleted || !plan.amount) return sum;
+      const cat = window.catById && window.catById(id);
+      if (!cat || cat.type !== 'income') return sum;
+      return sum + Number(plan.amount || 0);
     }, 0);
   }
 
@@ -42,11 +63,17 @@
   function safeToSpend(state, ym, today) {
     const planned = planAmount(state, 'monthly');
     const spent = monthSpend(state, ym);
-    const left = planned - spent;
+    const recordedIncome = monthIncome(state, ym);
+    const incomeCap = recordedIncome > 0 ? recordedIncome : plannedIncome(state);
+    const spendCap = incomeCap > 0 ? Math.min(planned || incomeCap, incomeCap) : planned;
+    const reserve = Number((state.funds && state.funds.yearlyMonthly) || 0) || Math.round(planAmount(state, 'yearly') / 12);
     const unpaid = unpaidFixed(state, ym);
+    const left = spendCap - spent;
+    const free = left - unpaid - reserve;
     const days = daysLeft(today);
-    const todayAmount = Math.round((left - unpaid) / days);
-    return { planned, spent, left, unpaid, days, today: todayAmount };
+    const over = free < 0;
+    const todayAmount = over ? 0 : Math.round(free / days);
+    return { planned, spent, left, unpaid, reserve, incomeCap, days, today: todayAmount, free, over };
   }
 
   function yearlyFund(state, year) {
@@ -72,18 +99,47 @@
     };
   }
 
+  function nextOccurrence(isoDate, today) {
+    const monthDay = String(isoDate || '').slice(5);
+    if (!/^\d{2}-\d{2}$/.test(monthDay)) return '';
+    let year = Number(String(today || '').slice(0, 4));
+    let candidate = year + '-' + monthDay;
+    if (candidate < today) {
+      year += 1;
+      candidate = year + '-' + monthDay;
+    }
+    if (monthDay === '02-29') {
+      const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      if (!leap) candidate = year + '-02-28';
+    }
+    return candidate;
+  }
+
+  function yearlyChoice(state, key) {
+    const yearly = window.SETUP_ESTIMATES.yearly[key];
+    if (!yearly) return { on: true, amount: 0 };
+    const answers = (state.setup && state.setup.answers) || {};
+    if (answers.yearly && answers.yearly[key] === false) return { on: false, amount: 0 };
+    const plan = state.plans && state.plans[yearly.categoryId];
+    if (plan && (plan.deleted || !(Number(plan.amount) > 0))) return { on: false, amount: 0 };
+    if (plan && Number(plan.amount) > 0) return { on: true, amount: Number(plan.amount) };
+    const holiday = yearly.holidayId && (state.holidays || []).find((row) => row.id === yearly.holidayId);
+    if (holiday && Number(holiday.planned) > 0) return { on: true, amount: Number(holiday.planned) };
+    if (answers.yearlyChosen && answers.yearly && answers.yearly[key] !== true) return { on: false, amount: 0 };
+    const amount = window.BudgetSetup ? window.BudgetSetup.yearlyAmount(key, answers) : 0;
+    return { on: amount > 0, amount };
+  }
+
   function upcoming(state, today, answers) {
     const now = today || new Date().toISOString().slice(0, 10);
     const fund = yearlyFund(state, now.slice(0, 4));
     return (window.SETUP_ESTIMATES.calendar || [])
-      .filter((row) => row.date >= now)
+      .map((row) => Object.assign({}, row, { date: nextOccurrence(row.date, now) }))
+      .filter((row) => row.date >= now && yearlyChoice(state, row.key).on)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 3)
       .map((row) => {
-        const yearly = window.SETUP_ESTIMATES.yearly[row.key];
-        const holiday = row.holidayId && (state.holidays || []).find((h) => h.id === row.holidayId);
-        const plan = yearly && state.plans && state.plans[yearly.categoryId];
-        const amount = Number((holiday && holiday.planned) || (plan && plan.amount) || (yearly ? window.BudgetSetup.yearlyAmount(row.key, answers || {}) : 0));
+        const amount = yearlyChoice(state, row.key).amount;
         const days = Math.round((new Date(row.date + 'T12:00:00') - new Date(now + 'T12:00:00')) / 86400000);
         return { key: row.key, date: row.date, he: row.he, ru: row.ru, amount, days, covered: fund.balance >= amount && amount > 0 };
       });

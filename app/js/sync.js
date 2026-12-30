@@ -8,6 +8,9 @@
   let syncing = false;
   let syncWait = null;
   let timer = null;
+  let failCount = 0;
+  let backoffUntil = 0;
+  let sessionGen = 0;
   const listeners = [];
 
   function loadSession() {
@@ -286,6 +289,10 @@
       lastSyncAt: '',
     };
     saveSession();
+    sessionGen += 1;
+    status = 'idle';
+    failCount = 0;
+    backoffUntil = 0;
     if (previous && previous.householdId && previous.householdId !== invite.householdId && !previous.creator) {
       try {
         await api({
@@ -296,7 +303,7 @@
         });
       } catch (e) { /* new household is already active */ }
     }
-    await syncNow();
+    await syncNow({ force: true });
     return snapshot();
   }
 
@@ -350,12 +357,19 @@
     return res;
   }
 
-  async function syncNow() {
+  function blockedStatus() {
+    return status === 'revoked' || status === 'rekey';
+  }
+
+  async function syncNow(opts) {
+    const force = !!(opts && opts.force);
     if (!session) {
       status = 'solo';
       emit();
       return snapshot();
     }
+    if (blockedStatus() && !force) return snapshot();
+    if (!force && Date.now() < backoffUntil) return snapshot();
     if (!navigator.onLine) {
       status = 'offline';
       emit();
@@ -368,10 +382,20 @@
   }
 
   async function runSync() {
+    const active = session;
+    const gen = sessionGen;
     status = 'syncing';
     emit();
     try {
+      if (!active || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
       let rev = await pullAndMerge();
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
       let pushed = await pushMerged(rev);
       for (let attempt = 0; attempt < 3 && pushed.data && pushed.data.ok === false && pushed.data.blob; attempt++) {
         const remote = await decryptState(session.key, pushed.data.blob);
@@ -389,15 +413,26 @@
         pushed = await pushMerged(rev);
       }
       if (pushed.status !== 200 || (pushed.data && pushed.data.ok === false)) throw new Error((pushed.data && pushed.data.error) || 'push');
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
       session.rev = pushed.data.rev;
       session.lastSyncAt = new Date().toISOString();
       saveSession();
       status = 'synced';
       lastError = '';
+      failCount = 0;
+      backoffUntil = 0;
     } catch (e) {
-      if (status !== 'revoked' && status !== 'rekey') {
-        status = navigator.onLine ? 'error' : 'offline';
-        lastError = String(e && e.message ? e.message : e);
+      if (session === active && sessionGen === gen) {
+        if (status !== 'revoked' && status !== 'rekey') {
+          status = navigator.onLine ? 'error' : 'offline';
+          lastError = String(e && e.message ? e.message : e);
+        }
+        failCount += 1;
+        const wait = Math.min(60000, 1000 * Math.pow(2, Math.min(failCount, 6)));
+        backoffUntil = Date.now() + wait;
       }
     } finally {
       syncing = false;
@@ -428,9 +463,12 @@
       } catch (e) { /* local leave still proceeds */ }
     }
     session = null;
+    sessionGen += 1;
     saveSession();
     status = 'solo';
     lastError = '';
+    failCount = 0;
+    backoffUntil = 0;
     emit();
   }
 
@@ -490,7 +528,7 @@
       state.members.push({ id: memberId, name: '', role: 'other', updatedAt: now, deleted: true });
     }
     window.BudgetStore.save(state);
-    await syncNow();
+    await syncNow({ force: true });
     return snapshot();
   }
 
@@ -508,9 +546,9 @@
     if (session) {
       status = navigator.onLine ? 'idle' : 'offline';
       syncNow();
-      setInterval(() => { if (session) syncNow(); }, 12000);
+      setInterval(() => { if (session && !blockedStatus()) syncNow(); }, 12000);
     }
-    window.addEventListener('online', () => { if (session) syncNow(); });
+    window.addEventListener('online', () => { if (session && !blockedStatus()) syncNow(); });
     window.addEventListener('offline', () => {
       if (!session) return;
       status = 'offline';
@@ -523,7 +561,7 @@
     onChange(fn) { listeners.push(fn); },
     createHousehold,
     joinHousehold,
-    syncNow,
+    syncNow: (opts) => syncNow(opts),
     schedule,
     leaveHousehold,
     rotateKey,

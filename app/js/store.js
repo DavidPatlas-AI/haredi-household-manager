@@ -177,6 +177,7 @@
       multiYearMonthly: Math.max(0, safeNum(src.multiYearMonthly, 0)),
       reserveMonthly: Math.max(0, safeNum(src.reserveMonthly, 0)),
       yearlySetAside: Math.max(0, safeNum(src.yearlySetAside, 0)),
+      yearlyDepositMonth: /^\d{4}-\d{2}$/.test(String(src.yearlyDepositMonth || '')) ? String(src.yearlyDepositMonth) : '',
     };
   }
 
@@ -294,6 +295,8 @@
       splitRef: sanitizeSplit(src.splitRef),
       currency: src.currency === 'USD' ? 'USD' : 'ILS',
       currencyUpdatedAt: safeText(src.currencyUpdatedAt, 40),
+      usdRate: Math.max(0, safeNum(src.usdRate, 0)),
+      usdRateUpdatedAt: safeText(src.usdRateUpdatedAt, 40),
       docsUpdatedAt: safeText(src.docsUpdatedAt, 40),
       splitUpdatedAt: safeText(src.splitUpdatedAt, 40),
       classUpdatedAt: safeText(src.classUpdatedAt, 40),
@@ -488,6 +491,8 @@
       splitRef: {},
       currency: 'ILS',
       currencyUpdatedAt: '',
+      usdRate: 0,
+      usdRateUpdatedAt: '',
       docsUpdatedAt: '',
       splitUpdatedAt: '',
       classUpdatedAt: '',
@@ -652,10 +657,15 @@
       const plan = plans[catId];
       if (!plan || !plan.amount || plan.deleted) return;
       const cat = (window.BUDGET_CATEGORIES || []).find((c) => c.id === catId);
-      if (cat && cat.type === 'income') return;
+      const income = !!(cat && cat.type === 'income');
       const freq = plan.frequency === 'yearly' ? 'yearly' : 'monthly';
       let actual = 0;
-      if (freq === 'monthly') actual = categorySpend(state, catId, ym);
+      if (income) {
+        const rows = freq === 'monthly' ? entriesForMonth(state, ym) : entriesForYear(state, year);
+        actual = rows
+          .filter((e) => e.type === 'income' && e.categoryId === catId)
+          .reduce((s, e) => s + Number(e.amount || 0), 0);
+      } else if (freq === 'monthly') actual = categorySpend(state, catId, ym);
       else {
         actual = entriesForYear(state, year)
           .filter((e) => e.type === 'expense' && e.categoryId === catId)
@@ -951,6 +961,8 @@
     merged.classMemory = pickField(local, remote, 'classMemory', 'classUpdatedAt');
     merged.splitRef = pickField(local, remote, 'splitRef', 'splitUpdatedAt');
     merged.currency = pickField(local, remote, 'currency', 'currencyUpdatedAt');
+    merged.usdRate = pickField(local, remote, 'usdRate', 'usdRateUpdatedAt');
+    merged.usdRateUpdatedAt = newerClock(local, remote, 'usdRateUpdatedAt');
     merged.docsUpdatedAt = newerClock(local, remote, 'docsUpdatedAt');
     merged.splitUpdatedAt = newerClock(local, remote, 'splitUpdatedAt');
     merged.classUpdatedAt = newerClock(local, remote, 'classUpdatedAt');
@@ -977,10 +989,40 @@
     merged.maaserUpdatedAt = newerClock(local, remote, 'maaserUpdatedAt');
     merged.pocketUpdatedAt = newerClock(local, remote, 'pocketUpdatedAt');
     merged.settingsUpdatedAt = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '') ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
-    merged.setup = String((remote.setup && remote.setup.updatedAt) || '') > String((local.setup && local.setup.updatedAt) || '')
-      ? remote.setup
-      : local.setup;
+    merged.setup = mergeSetup(local.setup, remote.setup);
     return merged;
+  }
+
+  function mergeAnswers(older, newer) {
+    const out = Object.assign({}, older || {}, newer || {});
+    ['income', 'toggles', 'yearly', 'exact'].forEach((key) => {
+      if ((older && older[key]) || (newer && newer[key])) {
+        out[key] = Object.assign({}, (older && older[key]) || {}, (newer && newer[key]) || {});
+      }
+    });
+    return out;
+  }
+
+  function laterDay(a, b) {
+    return String(a || '') >= String(b || '') ? (a || b || '') : (b || '');
+  }
+
+  function mergeSetup(localSetup, remoteSetup) {
+    const local = localSetup || {};
+    const remote = remoteSetup || {};
+    const remoteNewer = String(remote.updatedAt || '') > String(local.updatedAt || '');
+    const newer = remoteNewer ? remote : local;
+    const older = remoteNewer ? local : remote;
+    return {
+      updatedAt: newer.updatedAt || older.updatedAt || '',
+      generated: !!(local.generated || remote.generated),
+      keptExisting: !!(local.keptExisting || remote.keptExisting),
+      answers: mergeAnswers(older.answers, newer.answers),
+      confirmed: Object.assign({}, older.confirmed || {}, newer.confirmed || {}),
+      lastQuestionOn: newer.lastQuestionOn || older.lastQuestionOn || '',
+      questionDoneOn: laterDay(local.questionDoneOn, remote.questionDoneOn),
+      billsMonth: laterDay(local.billsMonth, remote.billsMonth),
+    };
   }
 
   function stampRows(rows, now) {
@@ -1037,6 +1079,7 @@
     next.splitUpdatedAt = now;
     next.classUpdatedAt = now;
     next.currencyUpdatedAt = now;
+    next.usdRateUpdatedAt = now;
     Object.keys(next.meetings || {}).forEach((ym) => {
       next.meetings[ym] = Object.assign({}, next.meetings[ym], { updatedAt: now });
     });
@@ -1049,8 +1092,18 @@
     keys.forEach((key) => {
       const a = localRows && localRows[key];
       const b = remoteRows && remoteRows[key];
-      if (a && b) out[key] = String(b.updatedAt || '') > String(a.updatedAt || '') ? b : a;
-      else out[key] = a || b;
+      if (a && b) {
+        const remoteNewer = String(b.updatedAt || '') > String(a.updatedAt || '');
+        const newer = remoteNewer ? b : a;
+        const older = remoteNewer ? a : b;
+        out[key] = {
+          step: Math.max(Number(a.step) || 0, Number(b.step) || 0),
+          conclusion: newer.conclusion || older.conclusion || '',
+          husband: !!(a.husband || b.husband),
+          wife: !!(a.wife || b.wife),
+          updatedAt: newer.updatedAt || older.updatedAt || '',
+        };
+      } else out[key] = a || b;
     });
     return out;
   }

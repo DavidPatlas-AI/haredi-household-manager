@@ -115,15 +115,29 @@
     return `<div class="setup-chips" id="${id}">${['all', 'mine', 'hers', 'ours'].map((scope) => `<button type="button" class="setup-chip" data-scope="${scope}" aria-pressed="${historyScope === scope ? 'true' : 'false'}">${t(scope === 'all' ? 'scopeAll' : scope === 'mine' ? 'scopeMine' : scope === 'hers' ? 'scopeHers' : 'scopeOurs')}</button>`).join('')}</div>`;
   }
 
-  function moneyText(n) {
+  function usdActive() {
+    return state.currency === 'USD' && Number(state.usdRate) > 0;
+  }
+
+  function toDisplayAmount(n) {
     const v = Number(n) || 0;
+    return usdActive() ? v / Number(state.usdRate) : v;
+  }
+
+  function toStoredAmount(n) {
+    const v = Number(n) || 0;
+    return usdActive() ? Math.round(v * Number(state.usdRate) * 100) / 100 : v;
+  }
+
+  function moneyText(n) {
+    const v = toDisplayAmount(n);
     const abs = Math.abs(v);
     const whole = Math.abs(abs - Math.round(abs)) < 0.001;
     const formatted = abs.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'he-IL', {
       minimumFractionDigits: whole ? 0 : 2,
       maximumFractionDigits: 2,
     });
-    const symbol = state.currency === 'USD' ? '$' : t('currency');
+    const symbol = usdActive() ? '$' : t('currency');
     return `${v < 0 ? '−' : ''}${symbol}${formatted}`;
   }
 
@@ -379,6 +393,7 @@
   function paintMoneyEl(el, value) {
     if (!el) return;
     el.textContent = moneyText(value);
+    el.setAttribute('dir', 'ltr');
     el.classList.toggle('pos', value >= 0);
     el.classList.toggle('neg', value < 0);
   }
@@ -423,6 +438,10 @@
       } else if (!entries.length && hasPlan) {
         status.classList.add('status-warn');
         status.textContent = t('planOnlyHome');
+      } else if (balance < 0 && !(income > 0)) {
+        const planned = window.BudgetGuide ? window.BudgetGuide.planAmount(state, 'monthly') : 0;
+        status.classList.add('status-warn');
+        status.textContent = planned && expenses <= planned ? t('statusPlanTrack') : t('statusNoIncome');
       } else if (balance < 0) {
         status.classList.add('status-bad');
         status.textContent = t('statusNeg');
@@ -539,11 +558,11 @@
     monthSel.innerHTML = `<option value="">${t('allMonths')}</option>` + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(gregorianMonthLabel(m))}</option>`).join('');
     monthSel.value = selectedMonth === '' || months.includes(selectedMonth) ? selectedMonth : currentYM();
     monthSel.dataset.ready = '1';
-    const histPanel = monthSel.closest('.panel');
-    if (histPanel && !$('#history-scope', histPanel)) {
-      monthSel.insertAdjacentHTML('beforebegin', scopeChips('history-scope'));
-    }
     const scopeBox = $('#history-scope');
+    if (scopeBox && !scopeBox.dataset.ready) {
+      scopeBox.innerHTML = scopeChips('history-scope-chips');
+      scopeBox.dataset.ready = '1';
+    }
     if (scopeBox) {
       scopeBox.querySelectorAll('[data-scope]').forEach((btn) => {
         btn.setAttribute('aria-pressed', historyScope === btn.dataset.scope ? 'true' : 'false');
@@ -836,6 +855,8 @@
       title.textContent = t('snapshotTitle');
       body.innerHTML = renderSnapshot();
     } else if (id === 'meeting') {
+      const row = (state.meetings && state.meetings[currentYM()]) || {};
+      if (!meetingStep) meetingStep = row.step >= 5 ? 4 : Math.min(4, Number(row.step) || 0);
       title.textContent = t('meetingTitle');
       body.innerHTML = renderMeeting();
       bindMeeting(body);
@@ -1202,6 +1223,9 @@
       <form id="funds-form" class="stack">
         <div class="field"><label>${t('yearlyFund')}</label>
           <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlyMonthly || 0))}" /></div>
+        <div class="field"><label>${t('fundBalance')}</label>
+          <input name="yearlySetAside" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlySetAside || 0))}" /></div>
+        <p class="muted">${t('fundHint')}</p>
         <div class="field"><label>${t('multiYearFund')}</label>
           <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.multiYearMonthly || 0))}" /></div>
         <div class="field"><label>${t('reserveFund')}</label>
@@ -1219,7 +1243,8 @@
         yearlyMonthly: Math.max(0, Number(fd.get('yearlyMonthly')) || 0),
         multiYearMonthly: Math.max(0, Number(fd.get('multiYearMonthly')) || 0),
         reserveMonthly: Math.max(0, Number(fd.get('reserveMonthly')) || 0),
-        yearlySetAside: Number((state.funds && state.funds.yearlySetAside) || 0),
+        yearlySetAside: Math.max(0, Number(fd.get('yearlySetAside')) || 0),
+        yearlyDepositMonth: (state.funds && state.funds.yearlyDepositMonth) || '',
       };
       persist({ settings: 'funds' });
       toast(t('saved'));
@@ -1231,7 +1256,7 @@
     const ym = currentYM();
     const year = String(new Date().getFullYear());
     const rows = Store.plannedVsActual(state, ym, year);
-    const catOpts = groupedCategoryOptions('expense');
+    const catOpts = groupedCategoryOptions('expense') + groupedCategoryOptions('income');
     return `
       <form id="plan-form" class="panel" style="box-shadow:none;margin:0 0 12px">
         <div class="field"><label>${t('category')}</label><select name="categoryId" id="plan-category" required>${catOpts}</select></div>
@@ -1278,6 +1303,7 @@
         frequency: fd.get('frequency') === 'yearly' ? 'yearly' : 'monthly',
         updatedAt: new Date().toISOString(),
       };
+      syncLinkedBill(categoryId, amount);
       persist();
       toast(t('saved'));
       openMorePanel('plans');
@@ -1288,6 +1314,7 @@
         if (state.plans && state.plans[id]) {
           state.plans[id] = { amount: 0, frequency: state.plans[id].frequency, deleted: true, updatedAt: new Date().toISOString() };
         }
+        syncLinkedBill(id, 0);
         persist();
         openMorePanel('plans');
       });
@@ -1601,7 +1628,10 @@
         <button type="button" class="btn danger block" id="btn-wipe">${t('dangerWipe')}</button>
         <details>
           <summary>${t('advancedSettings')}</summary>
-          <button type="button" class="btn block" id="btn-currency" aria-pressed="${state.currency === 'USD' ? 'true' : 'false'}">${t('currencyUsd')}</button>
+          <label for="usd-rate">${t('usdRate')}</label>
+          <input id="usd-rate" type="number" inputmode="decimal" min="0.01" step="0.01" value="${state.usdRate ? escapeHtml(String(state.usdRate)) : ''}" />
+          <p class="muted">${t('usdRateNeeded')}</p>
+          <button type="button" class="btn block" id="btn-currency" aria-pressed="${usdActive() ? 'true' : 'false'}">${t('currencyUsd')}</button>
         </details>
       </div>`;
   }
@@ -1699,9 +1729,30 @@
         toast(e && e.code === 'INVALID_BACKUP' ? t('restoreInvalid') : t('importFail'));
       }
     });
+    const rateInput = $('#usd-rate', root);
+    if (rateInput) {
+      rateInput.addEventListener('change', () => {
+        const rate = Number(rateInput.value);
+        state.usdRate = rate > 0 ? rate : 0;
+        state.usdRateUpdatedAt = new Date().toISOString();
+        if (!(state.usdRate > 0) && state.currency === 'USD') {
+          state.currency = 'ILS';
+          state.currencyUpdatedAt = state.usdRateUpdatedAt;
+        }
+        persist();
+        renderStaticLabels();
+        setView(currentView);
+        openMorePanel('settings');
+      });
+    }
     const currencyBtn = $('#btn-currency', root);
     if (currencyBtn) {
       currencyBtn.addEventListener('click', () => {
+        if (state.currency !== 'USD' && !(Number(state.usdRate) > 0)) {
+          toast(t('usdRateNeeded'));
+          if (rateInput) rateInput.focus();
+          return;
+        }
         state.currency = state.currency === 'USD' ? 'ILS' : 'USD';
         state.currencyUpdatedAt = new Date().toISOString();
         persist();
@@ -1726,7 +1777,7 @@
       const e = state.entries.find((x) => x.id === id);
       entryDraft = {
         type: e.type,
-        amount: String(e.amount),
+        amount: String(toDisplayAmount(e.amount)),
         categoryId: e.categoryId,
         date: e.date,
         note: e.note || '',
@@ -1963,21 +2014,25 @@
         if (!last || !amountInput) return;
         entryDraft.type = last.type;
         entryDraft.categoryId = last.categoryId;
-        entryDraft.amount = String(last.amount);
+        entryDraft.classification = last.type === 'expense' ? (last.classification || '') : '';
+        entryDraft.amount = String(toDisplayAmount(last.amount));
         amountInput.value = entryDraft.amount;
+        root.querySelectorAll('#entry-type [data-type]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.type === entryDraft.type ? 'true' : 'false'));
+        if (classSel) classSel.value = entryDraft.classification || '';
+        if (typeof syncClassVisibility === 'function') syncClassVisibility();
         paintCats();
       });
     }
     const monthBtn = $('#same-last-month', root);
     if (monthBtn) {
       monthBtn.addEventListener('click', () => {
-        const prev = new Date();
-        prev.setMonth(prev.getMonth() - 1);
+        const now = new Date();
+        const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
         const ym = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-        const rows = Store.entriesForMonth(state, ym).filter((row) => row.categoryId === entryDraft.categoryId);
+        const rows = Store.entriesForMonth(state, ym).filter((row) => row.categoryId === entryDraft.categoryId && row.type === entryDraft.type);
         const hit = rows[rows.length - 1];
         if (!hit || !amountInput) return;
-        entryDraft.amount = String(hit.amount);
+        entryDraft.amount = String(toDisplayAmount(hit.amount));
         amountInput.value = entryDraft.amount;
       });
     }
@@ -1989,7 +2044,7 @@
     }
 
     $('#save-entry', root).addEventListener('click', () => {
-      const amount = Number($('#entry-amount', root).value);
+      const amount = toStoredAmount(Number($('#entry-amount', root).value));
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
       const classification = entryDraft.type === 'expense' ? (classSel ? classSel.value || '' : entryDraft.classification || '') : '';
@@ -2310,7 +2365,7 @@
       try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch (e) { toast(link); }
     });
     const syncBtn = $('#sync-now', root);
-    if (syncBtn) syncBtn.addEventListener('click', () => window.HouseholdSync.syncNow().then(() => openMorePanel('household')));
+    if (syncBtn) syncBtn.addEventListener('click', () => window.HouseholdSync.syncNow({ force: true }).then(() => openMorePanel('household')));
     const rotate = $('#rotate-key', root);
     if (rotate) rotate.addEventListener('click', async () => {
       try {
@@ -2428,6 +2483,7 @@
 
   let inviteHandling = null;
   let inviteQueued = false;
+  let handledInviteHash = '';
 
   async function handleInviteLink() {
     if (inviteHandling) {
@@ -2454,8 +2510,10 @@
     if (!window.HouseholdSync) return;
     const invite = window.HouseholdSync.parseInvite(location.hash);
     if (!invite) return;
+    handledInviteHash = location.hash;
     hideOnboardOverlay();
-    if (window.HouseholdSync.snapshot().mode === 'household') {
+    const before = window.HouseholdSync.snapshot();
+    if (before.mode === 'household' && before.status !== 'revoked' && before.status !== 'rekey') {
       await window.HouseholdSync.syncNow();
     }
     const snap = window.HouseholdSync.snapshot();
@@ -2665,6 +2723,8 @@
     root.querySelectorAll('[data-debts]').forEach((btn) => {
       btn.addEventListener('click', () => {
         draft.debts = btn.dataset.debts;
+        draft.toggles = draft.toggles || window.BudgetSetup.defaultToggles(draft);
+        draft.toggles.gemach = draft.debts === 'yes';
         onboardStep = 7;
         renderOnboard();
       });
@@ -2676,7 +2736,7 @@
         if (group === 'family') draft.family = value;
         else if (group === 'kids') {
           draft.kids = value;
-          draft.family = value === '0' ? '1-2' : value;
+          draft.family = value === '0' || value === '1-2' ? (value === '0' ? '1-2' : '3-4') : value === '3-4' ? '5-6' : '7+';
         }
         else if (group === 'housing') draft.housing = value;
         else if (group === 'housingBand') draft.housingBand = value;
@@ -2705,8 +2765,10 @@
     if (create) create.addEventListener('click', () => { applyQuickStart(draft); finishOnboard(); });
     $('#onboard-skip', root).addEventListener('click', finishOnboard);
     $('#setup-later', root).addEventListener('click', () => {
-      if (onboardStep >= 7) finishOnboard();
-      else { onboardStep += 1; renderOnboard(); }
+      if (onboardStep >= 7) {
+        applyQuickStart(draft);
+        finishOnboard();
+      } else { onboardStep += 1; renderOnboard(); }
     });
     const next = $('#onboard-next', root);
     if (next) next.addEventListener('click', () => { onboardStep += 1; renderOnboard(); });
@@ -2719,6 +2781,22 @@
         openMorePanel('household');
       });
     }
+  }
+
+  function syncLinkedBill(categoryId, amount) {
+    const now = new Date().toISOString();
+    (state.recurring || []).forEach((row) => {
+      if (!row || row.categoryId !== categoryId) return;
+      if (String(row.id).indexOf('setup-rec-') !== 0) return;
+      if (amount > 0) {
+        row.deleted = false;
+        row.amount = amount;
+      } else {
+        row.deleted = true;
+        row.amount = 0;
+      }
+      row.updatedAt = now;
+    });
   }
 
   function applyQuickStart(draft) {
@@ -2749,6 +2827,7 @@
     }
     state.setup.generated = true;
     state.setup.confirmed = state.setup.confirmed || {};
+    if (answers.housingBand || answers.housingExact) state.setup.confirmed.housingAmount = true;
     persist();
     setView('home');
   }
@@ -2826,12 +2905,27 @@
     if (categoryId && amount > 0) {
       state.plans = state.plans || {};
       const prev = state.plans[categoryId] || {};
+      const now = new Date().toISOString();
       state.plans[categoryId] = {
         amount,
         frequency: prev.frequency || 'monthly',
         estimate: band === 'mid' ? !!prev.estimate : false,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
+      syncLinkedBill(categoryId, amount);
+      if (question.indexOf('income:') === 0) {
+        const maaserId = window.SETUP_ESTIMATES.items.maaser.categoryId;
+        const maaserPlan = state.plans[maaserId];
+        if (maaserPlan && maaserPlan.estimate && !maaserPlan.deleted) {
+          const income = window.BudgetSetup.earners(setup.answers || {}).reduce((sum, who) => {
+            const plan = state.plans[window.SETUP_ESTIMATES.incomeCategories[who]];
+            return sum + Number((plan && plan.amount) || 0);
+          }, 0);
+          const maaser = Math.round(income * (Number(state.maaserRate) || 0.1));
+          state.plans[maaserId] = { amount: maaser, frequency: 'monthly', estimate: true, updatedAt: now };
+          syncLinkedBill(maaserId, maaser);
+        }
+      }
     }
     const entry = state.entries.find((row) => row.id === entryId && !row.deleted);
     if (entry && amount > 0) {
@@ -2853,7 +2947,11 @@
     const labels = { pesach: t('yearPesach'), sukkot: t('yearSukkot'), bein: t('yearBein'), clothes: t('yearClothes'), simcha: t('yearSimcha'), kislev: t('yearKislev'), tubishvat: t('yearTu'), lagbaomer: t('yearLag'), school: t('yearSchool') };
     return `<p class="muted">${t('yearlyHint')}</p><div class="setup-chips">${Object.keys(window.SETUP_ESTIMATES.yearly).map((key) => {
       const amount = window.BudgetSetup.yearlyAmount(key, answers);
-      const on = state.setup && state.setup.answers && state.setup.answers.yearly && state.setup.answers.yearly[key];
+      const yearlyAnswers = state.setup && state.setup.answers && state.setup.answers.yearly;
+      const plan = state.plans && state.plans[window.SETUP_ESTIMATES.yearly[key].categoryId];
+      const on = yearlyAnswers && Object.prototype.hasOwnProperty.call(yearlyAnswers, key)
+        ? !!yearlyAnswers[key]
+        : !!(plan && Number(plan.amount) > 0 && !plan.deleted);
       return `<button type="button" class="setup-chip" data-year="${key}" aria-pressed="${on ? 'true' : 'false'}">${escapeHtml(labels[key])} · ${moneyText(amount)}</button>`;
     }).join('')}</div>`;
   }
@@ -2910,9 +3008,22 @@
         const setupId = 'setup-exp-' + String(r.id).replace('setup-rec-', '');
         const exists = state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && (e.recurringId === r.id || e.id === setupId));
         if (exists) return;
+        const id = ('r-' + r.id + '-' + ym).slice(0, 80);
+        const buried = state.entries.find((e) => e.id === id && e.deleted);
         const day = String(Math.min(28, Math.max(1, r.day))).padStart(2, '0');
+        if (buried) {
+          buried.deleted = false;
+          buried.deletedAt = '';
+          buried.amount = Number(r.amount);
+          buried.categoryId = r.categoryId;
+          buried.date = ym + '-' + day;
+          buried.recurringId = r.id;
+          buried.updatedAt = new Date().toISOString();
+          if (window.HouseholdSync) window.HouseholdSync.stampEntry(buried);
+          return;
+        }
         const row = {
-          id: ('r-' + r.id + '-' + ym).slice(0, 80),
+          id,
           type: 'expense',
           categoryId: r.categoryId,
           amount: Number(r.amount),
@@ -2935,22 +3046,64 @@
     });
   }
 
-  function merchantCategory(text) {
+  function merchantCategory(text, type) {
     const hay = String(text || '').toLowerCase();
     const hit = (window.SETUP_ESTIMATES.merchants || []).find((row) => row.keys.some((key) => hay.includes(String(key).toLowerCase())));
-    return hit ? hit.categoryId : 'm-exp-e523f341';
+    if (hit) return hit.categoryId;
+    if (type === 'income' && /זיכוי|משכורת|salary/.test(hay)) return 'm-inc-6af3ee46';
+    return type === 'income' ? 'inc-other' : 'exp-other';
+  }
+
+  function csvCols(line) {
+    return String(line || '').split(/[,;\t]/).map((col) => col.replace(/^"|"$/g, '').trim());
+  }
+
+  function csvMoney(raw) {
+    const text = String(raw || '').replace(/[₪$\s]/g, '');
+    if (!text || !/^-?\d+([.,]\d+)?$/.test(text.replace(/,/g, ''))) return null;
+    const n = Number(text.replace(/,/g, ''));
+    return Number.isFinite(n) && n !== 0 ? n : null;
   }
 
   function parseBankCsv(text) {
     const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    let header = null;
     return lines.map((line) => {
-      const cols = line.split(/[,;\t]/).map((col) => col.replace(/^"|"$/g, '').trim());
+      const cols = csvCols(line);
+      const joined = cols.join(' ').toLowerCase();
+      if (!header && /תאריך|date|סכום|amount|חובה|זכות|debit|credit/.test(joined) && cols.every((col) => csvMoney(col) == null)) {
+        header = cols.map((col) => col.toLowerCase());
+        return null;
+      }
       const date = cols.map((col) => Store.normalizeImportedDate(col)).find(Boolean) || todayISO();
-      const amountCol = cols.map((col) => Number(String(col).replace(/[₪,\s]/g, ''))).find((n) => Number.isFinite(n) && n !== 0);
-      const merchant = cols.filter((col) => col && !Store.normalizeImportedDate(col) && !Number.isFinite(Number(String(col).replace(/[₪,\s]/g, '')))).join(' ');
-      if (!amountCol) return null;
-      const type = amountCol > 0 && /זיכוי|משכורת|salary/i.test(merchant) ? 'income' : 'expense';
-      return { date, amount: Math.abs(amountCol), merchant, type, categoryId: type === 'income' ? 'm-inc-6af3ee46' : merchantCategory(merchant) };
+      const merchant = cols.filter((col) => col && !Store.normalizeImportedDate(col) && csvMoney(col) == null).join(' ');
+      let amount = null;
+      let type = 'expense';
+      if (header) {
+        const creditAt = header.findIndex((col) => /זכות|credit/.test(col));
+        const debitAt = header.findIndex((col) => /חובה|debit/.test(col));
+        const amountAt = header.findIndex((col) => /סכום|amount/.test(col));
+        const credit = creditAt >= 0 ? csvMoney(cols[creditAt]) : null;
+        const debit = debitAt >= 0 ? csvMoney(cols[debitAt]) : null;
+        if (credit) {
+          amount = Math.abs(credit);
+          type = 'income';
+        } else if (debit) {
+          amount = Math.abs(debit);
+          type = 'expense';
+        } else if (amountAt >= 0) {
+          amount = csvMoney(cols[amountAt]);
+          type = amount > 0 ? 'income' : 'expense';
+          amount = amount == null ? null : Math.abs(amount);
+        }
+      } else {
+        const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null);
+        amount = moneyCols.length ? moneyCols[moneyCols.length - 1] : null;
+        type = amount > 0 && /זיכוי|משכורת|salary|credit/i.test(merchant) ? 'income' : 'expense';
+        amount = amount == null ? null : Math.abs(amount);
+      }
+      if (!amount) return null;
+      return { date, amount, merchant, type, categoryId: merchantCategory(merchant, type) };
     }).filter(Boolean);
   }
 
@@ -3024,10 +3177,10 @@
     if (safe.planned > 0) {
       safeBox.classList.remove('hidden');
       safeBox.innerHTML = `<div class="muted">${t('safeToday')}</div>
-        <div class="value money" dir="ltr">${moneyText(safe.today)}</div>
+        <div class="value money" dir="ltr">${safe.over ? escapeHtml(t('safeOver')) : moneyText(safe.today)}</div>
         <div class="muted">${t('safeHint')}</div>
-        <div class="kv"><span>${t('plannedLeft')}</span><strong>${moneyText(safe.left)}</strong></div>
-        <div class="kv"><span>${t('leftThisMonth')}</span><strong>${moneyText(Store.mesilaBalances(state, ym, String(new Date().getFullYear())).cashBalance)}</strong></div>`;
+        <div class="kv"><span>${t('plannedLeft')}</span><strong dir="ltr">${moneyText(safe.left)}</strong></div>
+        <div class="kv"><span>${t('leftThisMonth')}</span><strong dir="ltr">${moneyText(Store.mesilaBalances(state, ym, String(new Date().getFullYear())).cashBalance)}</strong></div>`;
     } else {
       safeBox.classList.add('hidden');
       safeBox.innerHTML = '';
@@ -3045,9 +3198,11 @@
       <p>${escapeHtml(state.lang === 'ru' ? principle.ru : principle.he)}</p>
       <button type="button" class="btn" id="principle-go">${t('onboardNext')}</button>
       ${billsDue ? `<button type="button" class="btn primary block" id="home-bills" style="margin-top:8px">${t('monthBills')}</button>` : ''}
-      <div class="kv" style="margin-top:10px"><span>${t('fundStatus')}</span><strong>${moneyText(fund.balance)}</strong></div>
-      <div class="muted">${t('yearlyFund')}: ${moneyText(fund.suggested)}</div>
-      <button type="button" class="btn" id="fund-apply">${t('fundApply')}</button>
+      <div class="kv" style="margin-top:10px"><span>${t('fundStatus')}</span><strong dir="ltr">${moneyText(fund.balance)}</strong></div>
+      <div class="muted">${t('fundHint')}</div>
+      <div class="muted">${t('yearlyFund')}: ${moneyText(Number((state.funds && state.funds.yearlyMonthly) || fund.suggested))}</div>
+      <button type="button" class="btn primary" id="fund-deposit">${(state.funds && state.funds.yearlyDepositMonth) === ym ? t('fundDeposited') : t('fundDeposit')}</button>
+      <button type="button" class="btn" id="fund-apply">${t('fundSetMonthly')}</button>
       <strong style="display:block;margin-top:12px">${t('timelineTitle')}</strong>
       ${upcoming.map((row) => `<div class="kv"><span>${escapeHtml(state.lang === 'ru' ? row.ru : row.he)} · ${row.days} ${t('daysLeft')}</span><strong>${moneyText(row.amount)}</strong></div>
         <div class="muted">${row.covered ? t('fundCovers') : t('fundShort')}</div>`).join('') || `<div class="muted">${t('noEntries')}</div>`}
@@ -3068,8 +3223,30 @@
       toast(t('saved'));
       renderHome();
     });
+    const deposit = $('#fund-deposit', guideBox);
+    if (deposit) deposit.addEventListener('click', () => {
+      state.funds = state.funds || {};
+      if (state.funds.yearlyDepositMonth === ym) {
+        toast(t('fundDeposited'));
+        return;
+      }
+      const amount = Number(state.funds.yearlyMonthly) || fund.suggested;
+      if (!(amount > 0)) return;
+      state.funds.yearlyMonthly = amount;
+      state.funds.yearlySetAside = Number(state.funds.yearlySetAside || 0) + amount;
+      state.funds.yearlyDepositMonth = ym;
+      state.fundsUpdatedAt = new Date().toISOString();
+      persist({ settings: 'funds' });
+      toast(t('saved'));
+      renderHome();
+    });
     const meet = $('#home-meeting', guideBox);
-    if (meet) meet.addEventListener('click', () => { setView('more'); openMorePanel('meeting'); });
+    if (meet) meet.addEventListener('click', () => {
+      const row = (state.meetings && state.meetings[currentYM()]) || {};
+      meetingStep = row.step >= 5 ? 4 : Math.min(4, Number(row.step) || 0);
+      setView('more');
+      openMorePanel('meeting');
+    });
   }
 
   function renderSnapshot() {
@@ -3098,12 +3275,13 @@
       moneyText(window.BudgetGuide.planAmount(state, 'monthly')),
       row.conclusion || '',
     ];
-    const step = Math.min(4, meetingStep || row.step || 0);
+    const saved = row.step >= 5 ? 4 : Math.min(4, Number(row.step) || 0);
+    const step = Math.min(4, meetingStep || saved);
     return `<p class="muted">${t('meetingHint')}</p>
       <strong>${escapeHtml(steps[step])}</strong>
       <p>${escapeHtml(detail[step])}</p>
-      ${step === 4 ? `<label for="meeting-note">${t('meetingClose')}</label><input id="meeting-note" value="${escapeHtml(row.conclusion || '')}" />` : ''}
-      <button type="button" class="btn primary block" id="meeting-next">${step === 4 ? t('meetingDone') : t('meetingNext')}</button>
+      ${step === 4 ? `<div class="field"><label for="meeting-note">${t('meetingClose')}</label><input id="meeting-note" value="${escapeHtml(row.conclusion || '')}" /></div>` : ''}
+      <button type="button" class="btn primary block" id="meeting-next" style="margin-top:8px">${step === 4 ? t('meetingDone') : t('meetingNext')}</button>
       <button type="button" class="btn block" id="meet-husband">${t('confirmHusband')}</button>
       <button type="button" class="btn block" id="meet-wife">${t('confirmWife')}</button>
       <p class="muted">${row.husband ? t('confirmHusband') : ''} ${row.wife ? t('confirmWife') : ''}</p>`;
@@ -3120,7 +3298,8 @@
   function bindMeeting(root) {
     $('#meeting-next', root).addEventListener('click', () => {
       const note = $('#meeting-note', root);
-      if (meetingStep >= 4) {
+      const current = Math.min(4, meetingStep || 0);
+      if (current >= 4) {
         saveMeeting({ step: 5, conclusion: note ? note.value : '' });
         closeModal();
         setView('home');
@@ -3233,9 +3412,21 @@
     });
   }
 
+  function hasSavedHouseholdData() {
+    if (liveList().length) return true;
+    if (state.setup && (state.setup.generated || (state.setup.answers && Object.keys(state.setup.answers).length))) return true;
+    if (state.plans && Object.keys(state.plans).some((id) => state.plans[id] && Number(state.plans[id].amount) > 0 && !state.plans[id].deleted)) return true;
+    if ((state.recurring || []).some((row) => row && !row.deleted)) return true;
+    if ((state.debts || []).some((row) => row && !row.deleted)) return true;
+    if ((state.goals || []).some((row) => row && !row.deleted)) return true;
+    const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : null;
+    if (snap && snap.mode === 'household') return true;
+    return false;
+  }
+
   function maybeShowOnboard() {
     if (localStorage.getItem(ONBOARD_KEY) === '1') return;
-    if (liveList().length) return;
+    if (hasSavedHouseholdData()) return;
     if (location.hash && location.hash.includes('join=')) return;
     if ($('#household-join')) return;
     onboardStep = 0;
@@ -3285,7 +3476,7 @@
         if (paint !== lastSyncPaint) {
           lastSyncPaint = paint;
           refreshOpenHousehold();
-          if (location.hash && (snap.status === 'revoked' || snap.status === 'rekey' || snap.status === 'synced')) {
+          if (location.hash && location.hash !== handledInviteHash && (snap.status === 'revoked' || snap.status === 'rekey' || snap.status === 'synced')) {
             handleInviteLink();
           }
         }
