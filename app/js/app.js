@@ -1687,17 +1687,25 @@
         const more = changes.length > 8 ? `\n… +${changes.length - 8}` : '';
         if (!confirm(`${t('copyLastMonthConfirm')}\n\n${preview}${more}`)) return;
         const now = new Date().toISOString();
+        const prevPlans = state.plans ? JSON.parse(JSON.stringify(state.plans)) : {};
         state.plans = state.plans || {};
         changes.forEach((row) => {
+          const cat = window.catById && window.catById(row.categoryId);
+          const frequency = cat && cat.frequency === 'yearly' ? 'yearly' : 'monthly';
           state.plans[row.categoryId] = {
             amount: row.amount,
-            frequency: 'monthly',
+            frequency,
             deleted: false,
             updatedAt: now,
           };
           syncLinkedBill(row.categoryId, row.amount);
+          const yearlyKey = yearlyKeyForCategory(row.categoryId);
+          if (yearlyKey) syncYearlyAmount(yearlyKey, row.amount, now, false);
         });
-        persist();
+        if (!persist()) {
+          state.plans = prevPlans;
+          return;
+        }
         toast(t('copyLastMonthDone').replace('{n}', String(changes.length)));
         openMorePanel('plans');
       });
@@ -3669,6 +3677,8 @@
         if (!confirm(`${t('copyLastMonthBillsConfirm')}\n\n${preview}${more}`)) return;
         const ym = currentYM();
         const now = new Date().toISOString();
+        const added = [];
+        const revived = [];
         fresh.forEach((row) => {
           const day = '01';
           const template = (state.recurring || []).find((r) => r.id === row.recurringId);
@@ -3676,8 +3686,13 @@
           const id = ('r-' + row.recurringId + '-' + ym).slice(0, 80);
           const buried = state.entries.find((e) => e.id === id && e.deleted);
           if (buried) {
+            revived.push({
+              row: buried,
+              snapshot: Object.assign({}, buried),
+            });
             buried.deleted = false;
             buried.deletedAt = '';
+            buried.undeletedAt = now;
             buried.amount = row.amount;
             buried.categoryId = row.categoryId;
             buried.date = ym + '-' + useDay;
@@ -3701,8 +3716,21 @@
           };
           if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
           state.entries.push(entry);
+          added.push(entry);
         });
-        persist();
+        if (!persist()) {
+          added.forEach((entry) => {
+            const idx = state.entries.indexOf(entry);
+            if (idx >= 0) state.entries.splice(idx, 1);
+          });
+          revived.forEach((item) => {
+            Object.keys(item.row).forEach((key) => {
+              if (!(key in item.snapshot)) delete item.row[key];
+            });
+            Object.assign(item.row, item.snapshot);
+          });
+          return;
+        }
         toast(t('copyLastMonthDone').replace('{n}', String(fresh.length)));
         closeModal();
         setView('history');
@@ -3721,13 +3749,15 @@
         const buried = state.entries.find((e) => e.id === id && e.deleted);
         const day = String(Math.min(28, Math.max(1, r.day))).padStart(2, '0');
         if (buried) {
+          const stamp = new Date().toISOString();
           buried.deleted = false;
           buried.deletedAt = '';
+          buried.undeletedAt = stamp;
           buried.amount = Number(r.amount);
           buried.categoryId = r.categoryId;
           buried.date = ym + '-' + day;
           buried.recurringId = r.id;
-          buried.updatedAt = new Date().toISOString();
+          buried.updatedAt = stamp;
           if (window.HouseholdSync) window.HouseholdSync.stampEntry(buried);
           return;
         }
