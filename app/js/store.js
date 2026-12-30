@@ -242,6 +242,7 @@
       note: safeText(src.note, 500),
       updatedAt: safeText(src.updatedAt, 40) || '',
       deleted: !!src.deleted,
+      userDeleted: !!src.userDeleted,
     };
   }
 

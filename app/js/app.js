@@ -982,7 +982,7 @@
         </div>
         <div class="kv"><span>${t('actual')}</span><strong>${money(actual)}</strong></div>
         <div class="kv"><span>${t('remaining')}</span><strong>${money(rem)}</strong></div>
-        <div class="progress ${actual > plan.planned && plan.planned ? 'warn' : ''}"><span style="width:${pct}%"></span></div>
+        <div class="progress ${actual > planned && planned ? 'warn' : ''}"><span style="width:${pct}%"></span></div>
       </div>`;
     }).join('')}<button type="button" class="btn primary block" id="save-holidays">${t('save')}</button></div>`;
   }
@@ -995,16 +995,16 @@
         const preset = window.HOLIDAY_PRESETS.find((h) => h.id === id);
         let row = state.holidays.find((h) => h.id === id && Number(h.year) === year)
           || state.holidays.find((h) => h.id === id && Number(h.year) === new Date().getFullYear());
+        const nextAmount = Math.max(0, readMoneyInput(input));
+        const shownAmount = Number(input.dataset.shownAmount);
+        const unchanged = Number.isFinite(shownAmount) && Math.abs(nextAmount - shownAmount) < 0.001;
+        if (unchanged) return;
         if (!row) {
           row = { id, categoryId: preset.categoryId, year, planned: 0 };
           state.holidays.push(row);
         }
-        const nextAmount = Math.max(0, readMoneyInput(input));
-        const shownAmount = Number(input.dataset.shownAmount);
-        const unchanged = Number.isFinite(shownAmount) && Math.abs(nextAmount - shownAmount) < 0.001;
         row.categoryId = preset.categoryId;
         row.year = year;
-        if (unchanged) return;
         row.planned = nextAmount;
         row.updatedAt = new Date().toISOString();
         const yearlyKey = yearlyKeyForHoliday(id);
@@ -3255,9 +3255,7 @@
         }
       } else {
         const moneyCols = cols.map((col) => csvMoney(col)).filter((n) => n != null && Math.abs(n) < 1000000);
-        const usable = moneyCols.filter((n) => !(Number.isInteger(Math.abs(n)) && Math.abs(n) >= 100000));
-        const amounts = usable.length ? usable : moneyCols;
-        amount = amounts.length >= 2 ? amounts[amounts.length - 2] : (amounts[0] == null ? null : amounts[0]);
+        amount = moneyCols.length >= 2 ? moneyCols[moneyCols.length - 2] : (moneyCols[0] == null ? null : moneyCols[0]);
         type = amount > 0 && /זיכוי|משכורת|salary|credit/i.test(merchant) ? 'income' : 'expense';
         amount = amount == null ? null : Math.abs(amount);
       }
