@@ -6,6 +6,7 @@
   let status = session ? 'idle' : 'solo';
   let lastError = '';
   let syncing = false;
+  let syncWait = null;
   let timer = null;
   const listeners = [];
 
@@ -345,8 +346,13 @@
       emit();
       return snapshot();
     }
-    if (syncing) return snapshot();
+    if (syncing) return syncWait || snapshot();
     syncing = true;
+    syncWait = runSync();
+    return syncWait;
+  }
+
+  async function runSync() {
     status = 'syncing';
     emit();
     try {
@@ -380,6 +386,7 @@
       }
     } finally {
       syncing = false;
+      syncWait = null;
       emit();
     }
     return snapshot();

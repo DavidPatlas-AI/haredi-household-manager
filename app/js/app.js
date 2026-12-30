@@ -9,6 +9,7 @@
   let charts = { cat: null, mom: null };
   let morePanel = null;
   let pendingInviteHref = '';
+  let lastSyncPaint = '';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1237,8 +1238,24 @@
           (e) => !e.deleted && e.recurringId === r.id && Store.monthKey(e.date) === ym
         );
         if (exists) return;
+        const id = `r-${r.id}-${ym}`.slice(0, 80);
+        const prior = state.entries.find((e) => e.id === id);
+        if (prior) {
+          prior.deleted = false;
+          prior.deletedAt = '';
+          prior.type = 'expense';
+          prior.categoryId = r.categoryId;
+          prior.amount = Number(r.amount);
+          prior.date = date;
+          prior.note = r.note || t('recurringTitle');
+          prior.recurringId = r.id;
+          prior.updatedAt = new Date().toISOString();
+          if (window.HouseholdSync) window.HouseholdSync.stampEntry(prior);
+          added++;
+          return;
+        }
         const row = {
-          id: `r-${r.id}-${ym}`.slice(0, 80),
+          id,
           type: 'expense',
           categoryId: r.categoryId,
           amount: Number(r.amount),
@@ -1735,6 +1752,7 @@
             passphrase: fd.get('passphrase'),
           });
           pendingInviteHref = '';
+          clearInviteHash();
           toast(t('saved'));
           setView(currentView);
           openMorePanel('household');
@@ -1827,13 +1845,70 @@
     });
   }
 
+  function clearInviteHash() {
+    if (!location.hash) return;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  function householdDraft() {
+    const root = $('#modal-body');
+    if (!root || morePanel !== 'household') return null;
+    const invite = $('#household-join input[name="invite"]', root);
+    const name = $('#household-join input[name="name"]', root);
+    const role = $('#household-join select[name="role"]', root);
+    const passphrase = $('#household-join input[name="passphrase"]', root);
+    if (!invite && !name) return null;
+    return {
+      invite: invite ? invite.value : '',
+      name: name ? name.value : '',
+      role: role ? role.value : '',
+      passphrase: passphrase ? passphrase.value : '',
+    };
+  }
+
+  function restoreHouseholdDraft(draft) {
+    if (!draft) return;
+    const root = $('#modal-body');
+    const invite = $('#household-join input[name="invite"]', root);
+    const name = $('#household-join input[name="name"]', root);
+    const role = $('#household-join select[name="role"]', root);
+    const passphrase = $('#household-join input[name="passphrase"]', root);
+    if (invite && draft.invite) invite.value = draft.invite;
+    if (name && draft.name) name.value = draft.name;
+    if (role && draft.role) role.value = draft.role;
+    if (passphrase && draft.passphrase) passphrase.value = draft.passphrase;
+  }
+
+  function refreshOpenHousehold() {
+    if (morePanel !== 'household' || !$('#modal-backdrop').classList.contains('open')) return;
+    const draft = householdDraft();
+    openMorePanel('household');
+    restoreHouseholdDraft(draft);
+    fillPendingInvite();
+  }
+
+  let inviteHandling = null;
+
   async function handleInviteLink() {
+    if (inviteHandling) return inviteHandling;
+    inviteHandling = applyInviteLink().finally(() => { inviteHandling = null; });
+    return inviteHandling;
+  }
+
+  async function applyInviteLink() {
     if (!window.HouseholdSync) return;
     const invite = window.HouseholdSync.parseInvite(location.hash);
     if (!invite) return;
+    if (window.HouseholdSync.snapshot().mode === 'household') {
+      await window.HouseholdSync.syncNow();
+    }
     const snap = window.HouseholdSync.snapshot();
-    const blocked = snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey');
-    if (blocked && !invite.passphrase) {
+    const stale = snap.mode === 'household' && (
+      snap.status === 'revoked'
+      || snap.status === 'rekey'
+      || (invite.householdId && snap.householdId && invite.householdId !== snap.householdId)
+    );
+    if (stale && !invite.passphrase && !snap.creator) {
       try {
         await window.HouseholdSync.leaveHousehold();
         await window.HouseholdSync.joinHousehold({
@@ -1842,17 +1917,22 @@
           role: snap.role || 'wife',
         });
         pendingInviteHref = '';
-        if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+        clearInviteHash();
         toast(t('saved'));
         setView('more');
         openMorePanel('household');
       } catch (e) {
+        pendingInviteHref = location.href;
         setView('more');
         openMorePanel('household');
-        const input = $('#household-join input[name="invite"]');
-        if (input) input.value = location.href;
+        fillPendingInvite();
         toast(t('syncFailed'));
       }
+      return;
+    }
+    if (snap.mode === 'household' && !stale && snap.status !== 'offline' && snap.status !== 'error' && snap.status !== 'syncing') {
+      pendingInviteHref = '';
+      clearInviteHash();
       return;
     }
     pendingInviteHref = location.href;
@@ -1876,6 +1956,15 @@
         paintSyncStatus();
         if (currentView === 'home') renderHome();
         if (currentView === 'history') renderHistory();
+        const snap = window.HouseholdSync.snapshot();
+        const paint = `${snap.mode}:${snap.status}`;
+        if (paint !== lastSyncPaint) {
+          lastSyncPaint = paint;
+          refreshOpenHousehold();
+          if (location.hash && (snap.status === 'revoked' || snap.status === 'rekey' || snap.status === 'synced')) {
+            handleInviteLink();
+          }
+        }
       });
       window.HouseholdSync.start();
       window.addEventListener('hashchange', () => { handleInviteLink(); });
