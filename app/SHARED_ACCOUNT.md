@@ -107,7 +107,8 @@ What the server cannot see:
 
 What this does not protect:
 
-- Anyone who has the invite link, or the passphrase plus the invite secret, can join until the creator rotates the key.
+- Anyone who has the invite link can join and upload ciphertext until the creator rotates the key. In passphrase mode the passphrase never reaches the server, so the invite secret is enough to join; reading the amounts still needs the passphrase.
+- Revoke removes that member’s current token. The invite link stays valid until the creator rotates the key, so a revoked phone does not auto-rejoin from the same link; it can join again only after confirming the join form. A new invite after key rotation can rejoin the same household.
 - A phone that already joined keeps its local decrypted copy after revoke or rotation.
 - A compromised phone, a copied backup file, or a person looking at an unlocked screen can read the local budget. Backups are not encrypted by this feature.
 - Netlify Blobs stores are site-wide. The household function chooses the store from `context.deploy.context`: production uses `households`, and every other deploy context uses `households-<context>`. A missing deploy context does not fall back to the production store. Preview data is still only as private as the ciphertext and the invite secret.

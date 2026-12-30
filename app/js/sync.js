@@ -8,11 +8,30 @@
   let syncing = false;
   let syncWait = null;
   let timer = null;
+  let failCount = 0;
+  let backoffUntil = 0;
+  let sessionGen = 0;
+  const pendingLocalIds = new Set();
   const listeners = [];
+
+  function lsGet(key) {
+    if (window.BudgetStore && window.BudgetStore.lsGet) return window.BudgetStore.lsGet(key);
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function lsSet(key, value) {
+    if (window.BudgetStore && window.BudgetStore.lsSet) return window.BudgetStore.lsSet(key, value);
+    try { localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+
+  function lsRemove(key) {
+    if (window.BudgetStore && window.BudgetStore.lsRemove) return window.BudgetStore.lsRemove(key);
+    try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  }
 
   function loadSession() {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = lsGet(SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.householdId || !parsed.key || !parsed.memberId || !parsed.token) return null;
@@ -23,8 +42,8 @@
   }
 
   function saveSession() {
-    if (!session) localStorage.removeItem(SESSION_KEY);
-    else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    if (!session) lsRemove(SESSION_KEY);
+    else lsSet(SESSION_KEY, JSON.stringify(session));
   }
 
   function emit() {
@@ -45,6 +64,7 @@
       role: session ? session.role : '',
       creator: !!(session && session.creator),
       epoch: session ? session.epoch : 0,
+      inviteSecret: session ? session.inviteSecret : '',
     };
   }
 
@@ -142,6 +162,57 @@
     let data = {};
     try { data = await res.json(); } catch (e) { data = {}; }
     return { status: res.status, data };
+  }
+
+  function isConflict(res) {
+    if (!res) return false;
+    if (res.status === 409) return true;
+    const err = res.data && res.data.error;
+    return err === 'conflict' || err === 'epoch';
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function trackLocalEntry(entry) {
+    if (entry && entry.id) pendingLocalIds.add(String(entry.id));
+  }
+
+  function missingPendingIds(state) {
+    const have = new Set((state && state.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    const missing = [];
+    pendingLocalIds.forEach((id) => {
+      if (!have.has(id)) missing.push(id);
+    });
+    return missing;
+  }
+
+  function clearPendingConfirmed(state) {
+    const have = new Set((state && state.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    Array.from(pendingLocalIds).forEach((id) => {
+      if (have.has(id)) pendingLocalIds.delete(id);
+    });
+  }
+
+  function applyRemotePayload(payload) {
+    if (!payload || !payload.blob) return null;
+    return decryptState(session.key, payload.blob).then((remote) => {
+      const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
+      const allowed = Array.isArray(payload.memberIds) ? new Set(payload.memberIds) : null;
+      if (allowed) {
+        const now = new Date().toISOString();
+        merged.members = (merged.members || []).map((member) => {
+          if (allowed.has(member.id) || member.deleted) return member;
+          return Object.assign({}, member, { deleted: true, updatedAt: now });
+        });
+      }
+      applyMerged(merged);
+      if (payload.rev != null) session.rev = payload.rev;
+      if (payload.epoch != null) session.epoch = payload.epoch;
+      if (payload.creatorId) session.creator = payload.creatorId === session.memberId;
+      return session.rev;
+    });
   }
 
   function inviteUrl(parts) {
@@ -257,6 +328,9 @@
     try {
       remote = await decryptState(key, res.data.blob);
     } catch (e) {
+      try {
+        await api({ op: 'leave', householdId: invite.householdId, memberId, token });
+      } catch (leaveErr) { /* keep the current household session */ }
       throw new Error('decrypt');
     }
     const local = currentState();
@@ -265,6 +339,7 @@
     merged.members = (merged.members || []).filter((m) => m.id !== memberId);
     merged.members.push({ id: memberId, name, role, updatedAt: now });
     merged.settingsUpdatedAt = now;
+    const previous = session ? Object.assign({}, session) : null;
     applyMerged(merged);
     session = {
       householdId: invite.householdId,
@@ -281,7 +356,59 @@
       lastSyncAt: '',
     };
     saveSession();
-    await syncNow();
+    sessionGen += 1;
+    status = 'idle';
+    failCount = 0;
+    backoffUntil = 0;
+    if (previous && previous.householdId && previous.householdId !== invite.householdId && !previous.creator) {
+      try {
+        await api({
+          op: 'leave',
+          householdId: previous.householdId,
+          memberId: previous.memberId,
+          token: previous.token,
+        });
+      } catch (e) { /* new household is already active */ }
+    }
+    // Session is already saved. Catch-up failures must not reject join, or a
+    // retry would create a second member. Still pull the latest rev before synced.
+    try {
+      await pullAndMerge();
+      await syncNow({ force: true });
+      const pulled = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (pulled.data && pulled.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+      } else if (pulled.status === 200 && pulled.data && pulled.data.ok !== false && pulled.data.rev != null) {
+        if (Number(pulled.data.epoch) !== Number(session.epoch)) {
+          status = 'rekey';
+          lastError = 'rekey';
+          emit();
+        } else if (Number(session.rev) < Number(pulled.data.rev)) {
+          await applyRemotePayload(pulled.data);
+        }
+      }
+      if (status !== 'revoked' && status !== 'rekey') {
+        const serverRev = Number((pulled.data && pulled.data.rev) || 0);
+        if (!(Number(session.rev) >= serverRev) || status !== 'synced') {
+          status = navigator.onLine ? 'error' : 'offline';
+          lastError = lastError || 'verify';
+          emit();
+        }
+      }
+    } catch (e) {
+      if (status !== 'revoked' && status !== 'rekey') {
+        status = navigator.onLine ? 'error' : 'offline';
+        lastError = String(e && e.message ? e.message : e);
+        emit();
+      }
+    }
     return snapshot();
   }
 
@@ -305,20 +432,8 @@
       emit();
       throw new Error('rekey');
     }
-    const remote = await decryptState(session.key, res.data.blob);
-    const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
-    const allowed = Array.isArray(res.data.memberIds) ? new Set(res.data.memberIds) : null;
-    if (allowed) {
-      const now = new Date().toISOString();
-      merged.members = (merged.members || []).map((member) => {
-        if (allowed.has(member.id) || member.deleted) return member;
-        return Object.assign({}, member, { deleted: true, updatedAt: now });
-      });
-    }
-    applyMerged(merged);
-    session.rev = res.data.rev;
-    session.creator = res.data.creatorId === session.memberId;
-    return res.data.rev;
+    await applyRemotePayload(res.data);
+    return Number(res.data.rev);
   }
 
   async function pushMerged(baseRev) {
@@ -335,16 +450,97 @@
     return res;
   }
 
-  async function syncNow() {
+  async function pushWithConflicts(startRev) {
+    let rev = Number(startRev);
+    let pushed = await pushMerged(rev);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (pushed.status === 200 && pushed.data && pushed.data.ok === true && Number(pushed.data.rev) > Number(rev)) {
+        return pushed;
+      }
+      if (!(isConflict(pushed) && pushed.data && pushed.data.blob)) {
+        throw new Error((pushed.data && pushed.data.error) || 'push');
+      }
+      await applyRemotePayload(pushed.data);
+      rev = Number(pushed.data.rev);
+      await sleep(Math.min(2000, 120 * Math.pow(2, attempt)));
+      pushed = await pushMerged(rev);
+    }
+    throw new Error((pushed.data && pushed.data.error) || 'conflict');
+  }
+
+  async function remoteMissingPending(payload) {
+    if (!pendingLocalIds.size) return [];
+    if (!payload || !payload.blob) return Array.from(pendingLocalIds);
+    const remote = await decryptState(session.key, payload.blob);
+    const remoteIds = new Set((remote.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    const missing = [];
+    pendingLocalIds.forEach((id) => {
+      if (!remoteIds.has(id)) missing.push(id);
+    });
+    return missing;
+  }
+
+  async function verifyAfterPush(confirmedRev) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (res.data && res.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+        throw new Error('revoked');
+      }
+      if (res.status !== 200 || res.data.ok === false) throw new Error(res.data.error || 'pull');
+      if (Number(res.data.epoch) !== Number(session.epoch)) {
+        status = 'rekey';
+        lastError = 'rekey';
+        emit();
+        throw new Error('rekey');
+      }
+      if (Number(res.data.rev) < Number(confirmedRev)) return false;
+      const missing = await remoteMissingPending(res.data);
+      await applyRemotePayload(res.data);
+      if (!missing.length) {
+        clearPendingConfirmed(currentState());
+        return Number(session.rev) >= Number(confirmedRev);
+      }
+      const repaired = await pushWithConflicts(Number(res.data.rev));
+      if (!(repaired.status === 200 && repaired.data && repaired.data.ok && Number(repaired.data.rev) > 0)) return false;
+      session.rev = Number(repaired.data.rev);
+      confirmedRev = Number(repaired.data.rev);
+      await sleep(Math.min(1500, 100 * Math.pow(2, attempt)));
+    }
+    return false;
+  }
+
+  function blockedStatus() {
+    return status === 'revoked' || status === 'rekey';
+  }
+
+  async function syncNow(opts) {
+    const force = !!(opts && opts.force);
     if (!session) {
       status = 'solo';
       emit();
       return snapshot();
     }
+    if (blockedStatus() && !force) return snapshot();
+    if (!force && Date.now() < backoffUntil) return snapshot();
     if (!navigator.onLine) {
       status = 'offline';
       emit();
       return snapshot();
+    }
+    if (syncing) {
+      const pending = syncWait || Promise.resolve();
+      if (!force) return pending.then(() => snapshot());
+      // A forced sync (join/rejoin) must run against the current session even if
+      // another sync was already in flight for a previous session.
+      try { await pending; } catch (e) { /* previous sync already recorded its error */ }
     }
     if (syncing) return syncWait || snapshot();
     syncing = true;
@@ -353,36 +549,81 @@
   }
 
   async function runSync() {
+    const active = session;
+    const gen = sessionGen;
     status = 'syncing';
     emit();
     try {
-      let rev = await pullAndMerge();
-      let pushed = await pushMerged(rev);
-      for (let attempt = 0; attempt < 3 && pushed.data && pushed.data.ok === false && pushed.data.blob; attempt++) {
-        const remote = await decryptState(session.key, pushed.data.blob);
-        const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
-        const allowed = Array.isArray(pushed.data.memberIds) ? new Set(pushed.data.memberIds) : null;
-        if (allowed) {
-          const now = new Date().toISOString();
-          merged.members = (merged.members || []).map((member) => {
-            if (allowed.has(member.id) || member.deleted) return member;
-            return Object.assign({}, member, { deleted: true, updatedAt: now });
-          });
-        }
-        applyMerged(merged);
-        rev = pushed.data.rev;
-        pushed = await pushMerged(rev);
+      if (!active || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
       }
-      if (pushed.status !== 200 || (pushed.data && pushed.data.ok === false)) throw new Error((pushed.data && pushed.data.error) || 'push');
-      session.rev = pushed.data.rev;
+      const rev = await pullAndMerge();
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
+      const pushed = await pushWithConflicts(rev);
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
+      if (!(pushed.status === 200 && pushed.data && pushed.data.ok === true && Number(pushed.data.rev) > 0)) {
+        throw new Error((pushed.data && pushed.data.error) || 'push');
+      }
+      const confirmedRev = Number(pushed.data.rev);
+      session.rev = confirmedRev;
+      const verified = await verifyAfterPush(confirmedRev);
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
+      if (!verified || Number(session.rev) < confirmedRev || missingPendingIds(currentState()).length) {
+        throw new Error('verify');
+      }
+      const latest = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (latest.data && latest.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+        throw new Error('revoked');
+      }
+      if (latest.status !== 200 || !latest.data || latest.data.ok === false) {
+        throw new Error((latest.data && latest.data.error) || 'pull');
+      }
+      if (Number(latest.data.epoch) !== Number(session.epoch)) {
+        status = 'rekey';
+        lastError = 'rekey';
+        emit();
+        throw new Error('rekey');
+      }
+      if (Number(session.rev) < Number(latest.data.rev)) {
+        await applyRemotePayload(latest.data);
+      }
+      if (Number(session.rev) < Number(latest.data.rev) || missingPendingIds(currentState()).length) {
+        throw new Error('verify');
+      }
+      clearPendingConfirmed(currentState());
       session.lastSyncAt = new Date().toISOString();
       saveSession();
       status = 'synced';
       lastError = '';
+      failCount = 0;
+      backoffUntil = 0;
     } catch (e) {
-      if (status !== 'revoked' && status !== 'rekey') {
-        status = navigator.onLine ? 'error' : 'offline';
-        lastError = String(e && e.message ? e.message : e);
+      if (session === active && sessionGen === gen) {
+        if (status !== 'revoked' && status !== 'rekey') {
+          status = navigator.onLine ? 'error' : 'offline';
+          lastError = String(e && e.message ? e.message : e);
+        }
+        failCount += 1;
+        const wait = Math.min(60000, 1000 * Math.pow(2, Math.min(failCount, 6)));
+        backoffUntil = Date.now() + wait;
       }
     } finally {
       syncing = false;
@@ -413,9 +654,12 @@
       } catch (e) { /* local leave still proceeds */ }
     }
     session = null;
+    sessionGen += 1;
     saveSession();
     status = 'solo';
     lastError = '';
+    failCount = 0;
+    backoffUntil = 0;
     emit();
   }
 
@@ -475,7 +719,7 @@
       state.members.push({ id: memberId, name: '', role: 'other', updatedAt: now, deleted: true });
     }
     window.BudgetStore.save(state);
-    await syncNow();
+    await syncNow({ force: true });
     return snapshot();
   }
 
@@ -493,9 +737,9 @@
     if (session) {
       status = navigator.onLine ? 'idle' : 'offline';
       syncNow();
-      setInterval(() => { if (session) syncNow(); }, 12000);
+      setInterval(() => { if (session && !blockedStatus()) syncNow(); }, 12000);
     }
-    window.addEventListener('online', () => { if (session) syncNow(); });
+    window.addEventListener('online', () => { if (session && !blockedStatus()) syncNow(); });
     window.addEventListener('offline', () => {
       if (!session) return;
       status = 'offline';
@@ -508,7 +752,7 @@
     onChange(fn) { listeners.push(fn); },
     createHousehold,
     joinHousehold,
-    syncNow,
+    syncNow: (opts) => syncNow(opts),
     schedule,
     leaveHousehold,
     rotateKey,
@@ -523,6 +767,7 @@
         entry.memberName = session.memberName;
       }
       entry.updatedAt = new Date().toISOString();
+      trackLocalEntry(entry);
       return entry;
     },
     note(kind, text) {

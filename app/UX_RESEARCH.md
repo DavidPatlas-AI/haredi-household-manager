@@ -74,7 +74,27 @@ Artifacts: `mockup-home-b-command.png`
 - Document before/after screenshots under `/opt/cursor/artifacts/`.
 - Shipped: Calm Ledger home (status pill, נותר החודש, members, one CTA), collapsed Mesila + `?` tip, SVG tools/FAB, onboarding wizard, dark + large text, undo toast, join-other warn, maskable icon + splash, SW v12.
 
-## 6. Before / after artifacts
+## 6. Quick start: choices instead of a blank form
+
+David’s constraint is energy, not knowledge: “I often give up, I don’t have the energy to enter all the details now.” A first session that asks for exact salary, rent, and every bill fails before the budget exists. The redesign asks for recognition, then lets the household correct one small thing later.
+
+**Cognitive load.** Working memory is small. Six short screens beat one ledger form. Each screen has one question, chips of at least 44px, and “later”. No step requires typing. Food is not asked: it is estimated from household size, because people can recognize a family size more easily than a monthly grocery total.
+
+**Recognition over recall (NN/g).** Nielsen Norman Group’s recognition-over-recall heuristic says interfaces should show options rather than force people to remember amounts. Salary bands (up to 4,000, 4–7, 7–10, 10–14, 14+), housing bands, and preset bills do that. An exact amount stays available and optional.
+
+**Defaults.** The expense step starts with typical items already on, each showing a planning amount. One tap accepts the set. Defaults are marked as estimates, with the basis stored in `setup-constants.js`, and every amount stays editable.
+
+**Progressive disclosure.** The full category list, dates, notes, and classification stay behind the daily add sheet. Home shows a progress ring (“budget accuracy”) and at most one question card per day, such as the electricity range. Yearly costs (Pesach, Sukkot, bein hazmanim, holiday clothes, simchas) are a checklist, one tap each. Fixed bills are confirmed for the month in one tap instead of being typed again. Bank CSV import is optional, local, and categorized by merchant words.
+
+**How other apps onboard.** YNAB asks for accounts and income before the budget feels real, which is accurate but heavy for a tired first evening. RiseUp connects to the bank and categorizes after the fact, which removes typing but needs an account link. Monarch starts from linked accounts and a calm dashboard. This app cannot depend on a bank link, so it borrows RiseUp’s “recognize the merchant / the usual bill” idea and YNAB’s “give every shekel a job”, while keeping the first minute to taps. Monarch’s calm home stays: the estimate is visible, and the correction is one card, not a setup project.
+
+**Shared household.** The quick start now writes planned amounts, marked as estimates, plus recurring templates. It does not invent transactions. The daily question updates the matching plan, and setup answers sync with the household. Existing entries and confirmed plans stay in place.
+
+## 8. After the first minute
+
+The next screens stay tap-first. Home shows what is safe to spend today from the plan, unpaid fixed bills, and days left. A monthly couple meeting walks through balance, yearly fund, debts, next month, and one conclusion. Yearly costs appear as the next three dates, with whether the yearly fund covers them. Debts can be named by type chips. Classification and payment method stay optional. Wishes wait a week. Documents, food per person, and an example split are available without a long form. Dollar display stays under advanced settings. Mesila lines are paraphrased, not copied.
+
+## 7. Before / after artifacts
 
 | Screen | Before | After |
 |--------|--------|-------|

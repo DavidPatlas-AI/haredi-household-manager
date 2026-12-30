@@ -52,6 +52,18 @@ function validCipherBlob(blob) {
   return b64.test(parts[1]) && b64.test(parts[2]) && parts[1].length >= 16 && parts[2].length >= 16;
 }
 
+function conflictBody(row) {
+  return {
+    ok: false,
+    error: 'conflict',
+    epoch: row.epoch,
+    rev: row.rev,
+    blob: row.blob,
+    memberIds: (row.members || []).map((m) => m.id),
+    creatorId: row.creatorId,
+  };
+}
+
 async function readHousehold(store, id) {
   const entry = await households(store).getWithMetadata(id, { type: 'json', consistency: 'strong' });
   if (!entry || entry.data == null) return null;
@@ -59,8 +71,11 @@ async function readHousehold(store, id) {
 }
 
 async function writeHousehold(store, id, row, condition) {
+  if (!condition || (!condition.onlyIfMatch && !condition.onlyIfNew)) {
+    throw new Error('unconditional-write');
+  }
   const result = await households(store).setJSON(id, row, condition);
-  return !(result && result.modified === false);
+  return !!(result && result.modified);
 }
 
 async function saveIfMatch(store, id, row, etag) {
@@ -109,13 +124,14 @@ export default async (req, context) => {
         updatedAt: new Date().toISOString(),
       };
       const written = await writeHousehold(store, householdId, row, { onlyIfNew: true });
+      // Soft conflict: HTTP 200 so browsers do not console.error expected races.
       if (!written) return json(200, { ok: false, error: 'exists' });
       return json(200, { ok: true, epoch: 1, rev: 1 });
     }
 
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       const loaded = await readHousehold(store, householdId);
-      if (!loaded) return json(200, { ok: false, error: 'missing' });
+      if (!loaded) return json(404, { ok: false, error: 'missing' });
       const row = loaded.row;
 
       if (op === 'invite') {
@@ -162,20 +178,49 @@ export default async (req, context) => {
         const blob = String(body.blob || '');
         if (!validCipherBlob(blob)) return json(400, { error: 'blob' });
         if (Number(body.epoch) !== Number(row.epoch)) {
-          return json(200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: (row.members || []).map((m) => m.id) });
+          // Soft conflict: HTTP 200 keeps expected races out of the browser console.
+          return json(200, {
+            ok: false,
+            error: 'epoch',
+            epoch: row.epoch,
+            rev: row.rev,
+            blob: row.blob,
+            memberIds: (row.members || []).map((m) => m.id),
+            creatorId: row.creatorId,
+          });
         }
         if (Number(body.baseRev) !== Number(row.rev)) {
-          return json(200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: (row.members || []).map((m) => m.id) });
+          console.log(JSON.stringify({
+            household: householdId,
+            op: 'push',
+            event: 'rev-conflict',
+            baseRev: Number(body.baseRev),
+            serverRev: Number(row.rev),
+          }));
+          return json(200, conflictBody(row));
         }
+        const nextRev = Number(row.rev || 0) + 1;
         row.blob = blob;
-        row.rev = Number(row.rev || 0) + 1;
+        row.rev = nextRev;
         row.updatedAt = new Date().toISOString();
         if (!(await saveIfMatch(store, householdId, row, loaded.etag))) {
-          const latest = await readHousehold(store, householdId);
-          if (!latest) return json(200, { ok: false, error: 'missing' });
-          return json(200, { ok: false, error: 'conflict', epoch: latest.row.epoch, rev: latest.row.rev, blob: latest.row.blob, memberIds: (latest.row.members || []).map((m) => m.id) });
+          console.log(JSON.stringify({
+            household: householdId,
+            op: 'push',
+            event: 'etag-conflict',
+            baseRev: Number(body.baseRev),
+            attempt,
+          }));
+          continue;
         }
-        return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
+        console.log(JSON.stringify({
+          household: householdId,
+          op: 'push',
+          event: 'accepted',
+          baseRev: Number(body.baseRev),
+          rev: nextRev,
+        }));
+        return json(200, { ok: true, epoch: row.epoch, rev: nextRev });
       }
 
       if (op === 'rotate') {
@@ -216,8 +261,17 @@ export default async (req, context) => {
       return json(400, { error: 'op' });
     }
 
-    return json(200, { ok: false, error: 'conflict' });
+    const latest = await readHousehold(store, householdId);
+    if (!latest) return json(404, { ok: false, error: 'missing' });
+    console.log(JSON.stringify({
+      household: householdId,
+      op,
+      event: 'retry-exhausted',
+      serverRev: Number(latest.row.rev),
+    }));
+    return json(200, conflictBody(latest.row));
   } catch (e) {
+    console.error('household-error', String(e && e.message ? e.message : e));
     return json(500, { error: 'server' });
   }
 };

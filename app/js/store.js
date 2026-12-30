@@ -1,8 +1,103 @@
 (function () {
   const STORAGE_KEY = 'haredi-budget-v1';
+  const memoryStore = Object.create(null);
+  let memoryOnly = false;
+  const MAX_AMOUNT = 1e9;
 
   function uid() {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function storageAvailable() {
+    if (memoryOnly) return false;
+    try {
+      const probe = '__haredi_ls_probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      return true;
+    } catch (e) {
+      memoryOnly = true;
+      return false;
+    }
+  }
+
+  function lsGet(key) {
+    if (!storageAvailable()) return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      memoryOnly = true;
+      return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+    }
+  }
+
+  function lsSet(key, value) {
+    memoryStore[key] = String(value);
+    if (!storageAvailable()) return false;
+    try {
+      localStorage.setItem(key, String(value));
+      return true;
+    } catch (e) {
+      memoryOnly = true;
+      return false;
+    }
+  }
+
+  function lsRemove(key) {
+    delete memoryStore[key];
+    if (!storageAvailable()) return;
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      memoryOnly = true;
+    }
+  }
+
+  function isMemoryOnly() {
+    return memoryOnly || !storageAvailable();
+  }
+
+  function normalizeDigits(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+      .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0));
+  }
+
+  function parseMoney(raw) {
+    let text = normalizeDigits(raw).trim().replace(/[₪$€£\s\u00A0\u202F]/g, '');
+    if (!text) return null;
+    const wrapped = /^\(.*\)$/.test(text);
+    const negative = wrapped || text.startsWith('-') || text.endsWith('-') || text.startsWith('−');
+    text = text.replace(/[()]/g, '').replace(/^[-−]/, '').replace(/[-−]$/, '');
+    // A leading '.' or ',' is a decimal point ('.005' -> 0.005).
+    if (text.startsWith('.') || text.startsWith(',')) text = '0' + text;
+    const lastComma = text.lastIndexOf(',');
+    const lastDot = text.lastIndexOf('.');
+    if (lastComma >= 0 && lastDot >= 0) {
+      text = lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
+    } else if (lastComma >= 0) {
+      const frac = text.length - lastComma - 1;
+      if (/^0,/.test(text) || frac === 1 || frac === 2) text = text.replace(/\./g, '').replace(',', '.');
+      else text = text.replace(/,/g, '');
+    } else if (lastDot >= 0) {
+      const frac = text.length - lastDot - 1;
+      // Leading 0.xxx is always a decimal, even with 3+ fraction digits.
+      if (!/^0\./.test(text) && (frac === 0 || frac > 2)) text = text.replace(/\./g, '');
+    }
+    if (!/^\d+(\.\d+)?$/.test(text)) return null;
+    const n = Number(text);
+    if (!Number.isFinite(n) || n === 0) return null;
+    return negative ? -n : n;
+  }
+
+  function clampAmount(n) {
+    if (!Number.isFinite(n)) return 0;
+    const abs = Math.abs(n);
+    // Reject sub-agora amounts before rounding so 0.005–0.009 never become 0.01.
+    if (abs < 0.01) return 0;
+    const rounded = Math.round(abs * 100) / 100;
+    if (rounded < 0.01) return 0;
+    return Math.min(MAX_AMOUNT, rounded);
   }
 
   const SAFE_ID = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -78,10 +173,11 @@
       id: safeId(src.id),
       type,
       categoryId: knownCategory(src.categoryId, type),
-      amount: Math.max(0, Math.abs(safeNum(src.amount, 0))),
+      amount: clampAmount(safeNum(src.amount, 0)),
       date,
       note: safeText(src.note, 500),
       classification: classification || undefined,
+      payMethod: sanitizePayMethod(src.payMethod) || undefined,
       recurringId: src.recurringId ? safeId(src.recurringId) : undefined,
       createdAt,
       updatedAt: safeText(src.updatedAt, 40) || createdAt,
@@ -92,6 +188,7 @@
       row.deleted = true;
       row.deletedAt = safeText(src.deletedAt, 40) || row.updatedAt;
     }
+    if (src.undeletedAt) row.undeletedAt = safeText(src.undeletedAt, 40);
     return row;
   }
 
@@ -111,7 +208,7 @@
     const src = raw && typeof raw === 'object' ? raw : {};
     const kindRaw = String(src.kind || 'bank');
     const kind = kindRaw === 'loan' ? 'bank' : kindRaw;
-    const allowed = new Set(['gemach', 'bank', 'credit', 'overdue', 'other']);
+    const allowed = new Set(['gemach', 'bank', 'credit', 'overdue', 'other', 'rent', 'electric', 'tuition', 'store', 'checks', 'installments']);
     const urgency = Math.round(safeNum(src.urgency, 3));
     return {
       id: safeId(src.id),
@@ -164,7 +261,7 @@
       const amount = Math.max(0, safeNum(src.amount, 0));
       const freq = src.frequency === 'yearly' ? 'yearly' : 'monthly';
       if (!amount && !src.deleted) return;
-      out[catId] = { amount, frequency: freq, updatedAt: safeText(src.updatedAt, 40) || '', deleted: !!src.deleted };
+      out[catId] = { amount, frequency: freq, estimate: src.estimate === true, updatedAt: safeText(src.updatedAt, 40) || '', deleted: !!src.deleted };
     });
     return out;
   }
@@ -174,6 +271,9 @@
     return {
       yearlyMonthly: Math.max(0, safeNum(src.yearlyMonthly, 0)),
       multiYearMonthly: Math.max(0, safeNum(src.multiYearMonthly, 0)),
+      reserveMonthly: Math.max(0, safeNum(src.reserveMonthly, 0)),
+      yearlySetAside: Math.max(0, safeNum(src.yearlySetAside, 0)),
+      yearlyDepositMonth: /^\d{4}-\d{2}$/.test(String(src.yearlyDepositMonth || '')) ? String(src.yearlyDepositMonth) : '',
     };
   }
 
@@ -208,6 +308,8 @@
       name: safeText(src.name, 120),
       target: Math.abs(safeNum(src.target, 0)),
       saved: Math.max(0, safeNum(src.saved, 0)),
+      targetDate: safeDate(src.targetDate) || '',
+      monthly: Math.max(0, safeNum(src.monthly, 0)),
       updatedAt: safeText(src.updatedAt, 40) || '',
       deleted: !!src.deleted,
     };
@@ -236,6 +338,7 @@
       note: safeText(src.note, 500),
       updatedAt: safeText(src.updatedAt, 40) || '',
       deleted: !!src.deleted,
+      userDeleted: !!src.userDeleted,
     };
   }
 
@@ -253,7 +356,7 @@
   function normalizeState(parsed) {
     const base = defaultState();
     const src = parsed && typeof parsed === 'object' ? parsed : {};
-    const holidays = Array.isArray(src.holidays) ? src.holidays.map((h, i) => sanitizeHoliday(h, base.holidays[i])) : base.holidays;
+    const holidays = ensureHolidayPresets(Array.isArray(src.holidays) ? src.holidays.map((h, i) => sanitizeHoliday(h, base.holidays[i])) : base.holidays);
     return {
       version: 2,
       lang: src.lang === 'ru' ? 'ru' : 'he',
@@ -281,6 +384,154 @@
       activity: Array.isArray(src.activity) ? src.activity.map(sanitizeActivity).filter(Boolean).slice(-80) : [],
       checkIn: sanitizeCheckIn(src.checkIn),
       pocketMoney: src.pocketMoney === true,
+      setup: sanitizeSetup(src.setup),
+      wishes: Array.isArray(src.wishes) ? src.wishes.map(sanitizeWish).filter(Boolean) : [],
+      documents: sanitizeDocuments(src.documents),
+      meetings: sanitizeMeetings(src.meetings),
+      classMemory: sanitizeClassMemory(src.classMemory),
+      splitRef: sanitizeSplit(src.splitRef),
+      currency: src.currency === 'USD' ? 'USD' : 'ILS',
+      currencyUpdatedAt: safeText(src.currencyUpdatedAt, 40),
+      usdRate: Math.max(0, safeNum(src.usdRate, 0)),
+      usdRateUpdatedAt: safeText(src.usdRateUpdatedAt, 40),
+      docsUpdatedAt: safeText(src.docsUpdatedAt, 40),
+      splitUpdatedAt: safeText(src.splitUpdatedAt, 40),
+      classUpdatedAt: safeText(src.classUpdatedAt, 40),
+      mesilaForms: sanitizeMesilaForms(src.mesilaForms),
+      mesilaFormsUpdatedAt: safeText(src.mesilaFormsUpdatedAt, 40),
+    };
+  }
+
+  function sanitizeMesilaForms(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const id = safeText(key, 80);
+      if (!id) return;
+      out[id] = safeText(src[key], id === 'track:notes' ? 4000 : 32);
+    });
+    return out;
+  }
+
+  function sanitizePayMethod(raw) {
+    const s = String(raw || '');
+    return s === 'cash' || s === 'bank' || s === 'credit' ? s : '';
+  }
+
+  function sanitizeWish(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const id = safeId(src.id);
+    if (!id) return null;
+    return {
+      id,
+      name: safeText(src.name, 120),
+      amount: Math.max(0, safeNum(src.amount, 0)),
+      kind: src.kind === 'need' ? 'need' : 'want',
+      createdAt: safeText(src.createdAt, 40) || new Date().toISOString(),
+      updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
+      decided: src.decided === 'goal' || src.decided === 'drop' ? src.decided : '',
+    };
+  }
+
+  function sanitizeDocuments(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const id = safeText(key, 40);
+      if (id) out[id] = src[key] === true;
+    });
+    return out;
+  }
+
+  function sanitizeMeetings(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((ym) => {
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const row = src[ym] && typeof src[ym] === 'object' ? src[ym] : {};
+      out[ym] = {
+        step: Math.min(5, Math.max(0, Math.round(safeNum(row.step, 0)))),
+        conclusion: safeText(row.conclusion, 400),
+        husband: row.husband === true,
+        wife: row.wife === true,
+        updatedAt: safeText(row.updatedAt, 40),
+      };
+    });
+    return out;
+  }
+
+  function sanitizeClassMemory(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const cls = sanitizeClassification(src[key]);
+      if (cls) out[knownCategory(key, 'expense')] = cls;
+    });
+    return out;
+  }
+
+  function sanitizeSplit(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const keys = ['food', 'housing', 'education', 'other'];
+    const out = {};
+    keys.forEach((key) => {
+      const n = Math.max(0, Math.min(100, safeNum(src[key], 0)));
+      if (n) out[key] = n;
+    });
+    return out;
+  }
+
+  function ensureHolidayPresets(holidays) {
+    const rows = Array.isArray(holidays) ? holidays.slice() : [];
+    const have = new Set(rows.map((row) => row && row.id));
+    const year = new Date().getFullYear();
+    (window.HOLIDAY_PRESETS || []).forEach((preset) => {
+      if (have.has(preset.id)) return;
+      rows.push({ id: preset.id, categoryId: preset.categoryId, year, planned: 0, updatedAt: '' });
+    });
+    return rows;
+  }
+
+  function isUnsafeKey(key) {
+    return key === '__proto__' || key === 'prototype' || key === 'constructor';
+  }
+
+  function sanitizeAnswerValue(value) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested = {};
+      Object.keys(value).forEach((child) => {
+        if (isUnsafeKey(child)) return;
+        nested[child] = value[child];
+      });
+      return nested;
+    }
+    return value;
+  }
+
+  function sanitizeAnswers(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      if (isUnsafeKey(key)) return;
+      out[key] = sanitizeAnswerValue(src[key]);
+    });
+    return out;
+  }
+
+  function sanitizeSetup(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const confirmed = src.confirmed && typeof src.confirmed === 'object' ? src.confirmed : {};
+    return {
+      updatedAt: safeText(src.updatedAt, 40),
+      generated: src.generated === true,
+      answers: sanitizeAnswers(src.answers),
+      answersAt: src.answersAt && typeof src.answersAt === 'object' ? src.answersAt : {},
+      confirmed,
+      lastQuestionOn: safeText(src.lastQuestionOn, 12),
+      questionDoneOn: safeText(src.questionDoneOn, 12),
+      billsMonth: safeText(src.billsMonth, 7),
+      keptExisting: src.keptExisting === true,
     };
   }
 
@@ -330,10 +581,15 @@
     };
   }
 
+  function preferredLang() {
+    const list = (typeof navigator !== 'undefined' && (navigator.languages || [navigator.language])) || [];
+    return list.some((lang) => String(lang || '').toLowerCase().startsWith('ru')) ? 'ru' : 'he';
+  }
+
   function defaultState() {
     return {
       version: 2,
-      lang: 'he',
+      lang: preferredLang(),
       entries: [],
       holidays: window.HOLIDAY_PRESETS.map((h) => ({
         id: h.id,
@@ -363,12 +619,27 @@
       activity: [],
       checkIn: { month: '', note: '', updatedAt: '', by: '' },
       pocketMoney: false,
+      setup: sanitizeSetup(null),
+      wishes: [],
+      documents: {},
+      meetings: {},
+      classMemory: {},
+      splitRef: {},
+      currency: 'ILS',
+      currencyUpdatedAt: '',
+      usdRate: 0,
+      usdRateUpdatedAt: '',
+      docsUpdatedAt: '',
+      splitUpdatedAt: '',
+      classUpdatedAt: '',
+      mesilaForms: {},
+      mesilaFormsUpdatedAt: '',
     };
   }
 
   function load() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = lsGet(STORAGE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       return normalizeState(parsed);
@@ -380,8 +651,9 @@
 
   function save(state) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      return true;
+      const ok = lsSet(STORAGE_KEY, JSON.stringify(state));
+      if (!ok) console.warn('Failed to save state: storage unavailable');
+      return ok;
     } catch (e) {
       console.warn('Failed to save state', e);
       return false;
@@ -523,9 +795,16 @@
     Object.keys(plans).forEach((catId) => {
       const plan = plans[catId];
       if (!plan || !plan.amount || plan.deleted) return;
+      const cat = (window.BUDGET_CATEGORIES || []).find((c) => c.id === catId);
+      const income = !!(cat && cat.type === 'income');
       const freq = plan.frequency === 'yearly' ? 'yearly' : 'monthly';
       let actual = 0;
-      if (freq === 'monthly') actual = categorySpend(state, catId, ym);
+      if (income) {
+        const rows = freq === 'monthly' ? entriesForMonth(state, ym) : entriesForYear(state, year);
+        actual = rows
+          .filter((e) => e.type === 'income' && e.categoryId === catId)
+          .reduce((s, e) => s + Number(e.amount || 0), 0);
+      } else if (freq === 'monthly') actual = categorySpend(state, catId, ym);
       else {
         actual = entriesForYear(state, year)
           .filter((e) => e.type === 'expense' && e.categoryId === catId)
@@ -569,7 +848,7 @@
       const v = Number(parsed.version);
       if (!(v === 1 || v === 2)) return false;
     }
-    const optionalArrays = ['holidays', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables'];
+    const optionalArrays = ['holidays', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables', 'wishes'];
     for (const key of optionalArrays) {
       if (parsed[key] != null && !Array.isArray(parsed[key])) return false;
     }
@@ -642,48 +921,219 @@
     return { fresh, duplicates, upgrades };
   }
 
-  function parseImportRows(rows) {
-    const cats = window.BUDGET_CATEGORIES;
-    function matchCat(name, type) {
-      const n = String(name || '').trim().toLowerCase();
-      if (!n) return null;
-      let found = cats.find((c) => c.he.toLowerCase() === n || c.ru.toLowerCase() === n || c.id === n);
-      if (!found) found = cats.find((c) => c.he.toLowerCase().includes(n) || c.ru.toLowerCase().includes(n));
-      if (!found && type) found = cats.find((c) => c.type === type && (c.he.includes(name) || c.ru.includes(name)));
-      return found;
-    }
+  function matchImportCategory(name, type) {
+    const cats = window.BUDGET_CATEGORIES || [];
+    const n = String(name || '').trim().toLowerCase();
+    if (!n) return null;
+    let found = cats.find((c) => c.he.toLowerCase() === n || c.ru.toLowerCase() === n || c.id === n);
+    if (!found) found = cats.find((c) => c.he.toLowerCase().includes(n) || c.ru.toLowerCase().includes(n));
+    if (!found && type) found = cats.find((c) => c.type === type && (c.he.includes(name) || c.ru.includes(name)));
+    return found;
+  }
 
+  function classifyImportType(typeRaw, note, signedAmount) {
+    const raw = normalizeDigits(typeRaw || '').toLowerCase();
+    const noteText = normalizeDigits(note || '').toLowerCase();
+    if (/inc|הכנס|доход|זיכוי|credit|משכורת|salary|зп|зарплат/.test(raw)) return 'income';
+    if (/exp|הוצ|расход|חובה|debit/.test(raw)) return 'expense';
+    if (signedAmount != null && signedAmount < 0) return 'expense';
+    if (/זיכוי|משכורת|salary|credit|зп|зарплат/.test(noteText)) return 'income';
+    return 'expense';
+  }
+
+  function parseImportRows(rows) {
+    const cats = window.BUDGET_CATEGORIES || [];
     const out = [];
-    for (const row of rows) {
-      const date = normalizeImportedDate(row.date || row.תאריך || row.Date || '');
-      const typeRaw = String(row.type || row.סוג || row.Type || '').toLowerCase();
+    let skipped = 0;
+    for (const row of rows || []) {
+      if (!row || typeof row !== 'object') {
+        skipped += 1;
+        continue;
+      }
+      const keys = Object.keys(row);
+      const lower = {};
+      keys.forEach((k) => {
+        lower[String(k).trim().toLowerCase()] = row[k];
+      });
+      const pick = (...names) => {
+        for (const name of names) {
+          if (row[name] != null && String(row[name]).trim() !== '') return row[name];
+          const hit = lower[String(name).toLowerCase()];
+          if (hit != null && String(hit).trim() !== '') return hit;
+        }
+        return '';
+      };
+      const date = normalizeImportedDate(pick('date', 'תאריך', 'Date', 'дата'));
+      const note = String(pick('note', 'תיאור', 'description', 'Description', 'פרטים', 'merchant', 'בית עסק') || '');
+      const debit = parseMoney(pick('debit', 'חובה', 'Debit'));
+      const credit = parseMoney(pick('credit', 'זכות', 'Credit'));
+      let signed = null;
       let type = 'expense';
-      if (typeRaw.includes('inc') || typeRaw.includes('הכנס') || typeRaw.includes('доход')) type = 'income';
-      if (typeRaw.includes('exp') || typeRaw.includes('הוצ') || typeRaw.includes('расход')) type = 'expense';
-      const catName = row.categoryId || row.category || row.קטגוריה || row.Category || '';
-      const amount = Number(String(row.amount || row.סכום || row.Amount || '0').replace(/,/g, ''));
-      const note = row.note || row.תיאור || row.description || row.Description || '';
-      if (!date || !(amount > 0) || Number.isNaN(amount)) continue;
-      const cat = matchCat(catName, type) || (type === 'income' ? cats.find((c) => c.id === 'inc-other') : cats.find((c) => c.id === 'exp-other'));
-      const classRaw = row.classification || row.סיווג || row.Class || '';
+      if (credit != null && Math.abs(credit) > 0) {
+        signed = Math.abs(credit);
+        type = 'income';
+      } else if (debit != null && Math.abs(debit) > 0) {
+        signed = -Math.abs(debit);
+        type = 'expense';
+      } else {
+        signed = parseMoney(pick('amount', 'סכום', 'Amount', 'сумма'));
+        type = classifyImportType(pick('type', 'סוג', 'Type'), note, signed);
+      }
+      const amount = clampAmount(signed == null ? 0 : Math.abs(signed));
+      if (!date || !(amount > 0)) {
+        skipped += 1;
+        continue;
+      }
+      const catName = pick('categoryId', 'category', 'קטגוריה', 'Category');
+      const cat = matchImportCategory(catName, type)
+        || (type === 'income' ? cats.find((c) => c.id === 'inc-other') : cats.find((c) => c.id === 'exp-other'));
+      if (!cat) {
+        skipped += 1;
+        continue;
+      }
+      const classRaw = String(pick('classification', 'סיווג', 'Class') || '').toLowerCase();
       let classification = '';
-      const cl = String(classRaw).toLowerCase();
-      if (cl.includes('מצו') || cl.includes('mitzv') || cl.includes('мицв')) classification = 'mitzvah';
-      else if (cl.includes('חיונ') || cl.includes('essent') || cl.includes('необходим')) classification = 'essential';
-      else if (cl.includes('מועי') || cl.includes('useful') || cl.includes('полезн')) classification = 'useful';
-      else if (cl.includes('מותר') || cl.includes('lux') || cl.includes('роскош')) classification = 'luxury';
+      if (/מצו|mitzv|мицв/.test(classRaw)) classification = 'mitzvah';
+      else if (/חיונ|essent|необходим/.test(classRaw)) classification = 'essential';
+      else if (/מועי|useful|полезн/.test(classRaw)) classification = 'useful';
+      else if (/מותר|lux|роскош/.test(classRaw)) classification = 'luxury';
       out.push({
         id: uid(),
         type,
         categoryId: cat.id,
-        amount: Math.abs(amount),
+        amount,
         date,
-        note: String(note || ''),
+        note,
         classification: type === 'expense' ? classification || undefined : undefined,
         createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       });
     }
+    out.skipped = skipped;
     return out;
+  }
+
+  function csvDelimiter(line) {
+    const text = String(line || '');
+    let commas = 0;
+    let semis = 0;
+    let tabs = 0;
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '"') quoted = !quoted;
+      else if (!quoted && ch === ',') commas += 1;
+      else if (!quoted && ch === ';') semis += 1;
+      else if (!quoted && ch === '\t') tabs += 1;
+    }
+    if (tabs > commas && tabs > semis) return '\t';
+    if (semis > commas) return ';';
+    return ',';
+  }
+
+  function csvCols(line) {
+    const text = String(line || '');
+    const delim = csvDelimiter(text);
+    const cols = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '"') {
+        if (quoted && text[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else quoted = !quoted;
+        continue;
+      }
+      if (!quoted && ch === delim) {
+        cols.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    cols.push(cur.trim());
+    return cols;
+  }
+
+  function merchantCategory(text, type) {
+    const hay = String(text || '').toLowerCase();
+    const hit = (window.SETUP_ESTIMATES && window.SETUP_ESTIMATES.merchants || []).find((row) => row.keys.some((key) => hay.includes(String(key).toLowerCase())));
+    if (hit) return hit.categoryId;
+    if (type === 'income' && /זיכוי|משכורת|salary|зарплат/.test(hay)) return 'm-inc-6af3ee46';
+    return type === 'income' ? 'inc-other' : 'exp-other';
+  }
+
+  function parseBankCsv(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    let header = null;
+    let skipped = 0;
+    const rows = lines.map((line) => {
+      const cols = csvCols(line);
+      const joined = cols.join(' ').toLowerCase();
+      if (!header && /תאריך|date|סכום|amount|חובה|זכות|debit|credit|дата|сумма/.test(joined) && cols.every((col) => parseMoney(col) == null)) {
+        header = cols.map((col) => col.toLowerCase());
+        return null;
+      }
+      const date = cols.map((col) => normalizeImportedDate(col)).find(Boolean) || '';
+      const merchant = cols.filter((col) => col && !normalizeImportedDate(col) && parseMoney(col) == null).join(' ');
+      let amount = null;
+      let type = 'expense';
+      if (header) {
+        const creditAt = header.findIndex((col) => /זכות|credit/.test(col));
+        const debitAt = header.findIndex((col) => /חובה|debit/.test(col));
+        const amountAt = header.findIndex((col) => /סכום|amount|сумма/.test(col));
+        const typeAt = header.findIndex((col) => /סוג|type|тип/.test(col));
+        const credit = creditAt >= 0 ? parseMoney(cols[creditAt]) : null;
+        const debit = debitAt >= 0 ? parseMoney(cols[debitAt]) : null;
+        if (credit) {
+          amount = Math.abs(credit);
+          type = 'income';
+        } else if (debit) {
+          amount = Math.abs(debit);
+          type = 'expense';
+        } else if (amountAt >= 0) {
+          const signed = parseMoney(cols[amountAt]);
+          type = classifyImportType(typeAt >= 0 ? cols[typeAt] : '', merchant, signed);
+          amount = signed == null ? null : Math.abs(signed);
+        }
+      } else {
+        const moneyCols = cols.map((col) => parseMoney(col)).filter((n) => n != null && Math.abs(n) < 1000000);
+        const signed = moneyCols.length >= 2 ? moneyCols[moneyCols.length - 2] : (moneyCols[0] == null ? null : moneyCols[0]);
+        type = classifyImportType('', merchant, signed);
+        amount = signed == null ? null : Math.abs(signed);
+      }
+      amount = clampAmount(amount || 0);
+      if (!date || !(amount > 0)) {
+        skipped += 1;
+        return null;
+      }
+      return {
+        date,
+        amount,
+        merchant,
+        type,
+        categoryId: merchantCategory(merchant, type),
+        note: merchant,
+      };
+    }).filter(Boolean);
+    rows.skipped = skipped;
+    return rows;
+  }
+
+  function bankRowsToEntries(rows) {
+    const now = new Date().toISOString();
+    return (rows || []).map((row) => ({
+      id: uid(),
+      type: row.type === 'income' ? 'income' : 'expense',
+      categoryId: row.categoryId || merchantCategory(row.merchant || row.note || '', row.type),
+      amount: clampAmount(row.amount),
+      date: row.date,
+      note: String(row.note || row.merchant || ''),
+      createdAt: now,
+      updatedAt: now,
+    }));
   }
 
   window.BudgetStore = {
@@ -692,6 +1142,14 @@
     defaultState,
     load,
     save,
+    lsGet,
+    lsSet,
+    lsRemove,
+    isMemoryOnly,
+    normalizeDigits,
+    parseMoney,
+    clampAmount,
+    MAX_AMOUNT,
     monthKey,
     yearKey,
     entriesForMonth,
@@ -706,6 +1164,10 @@
     importBackup,
     parseBackup,
     parseImportRows,
+    parseBankCsv,
+    bankRowsToEntries,
+    csvCols,
+    csvDelimiter,
     normalizeState,
     isBackupShape,
     splitDuplicateEntries,
@@ -716,6 +1178,7 @@
     gemachBalance,
     gemachTotals,
     mergeHousehold,
+    stampSetupAnswers,
     prepareHouseholdRestore,
     stampOf,
   };
@@ -740,6 +1203,22 @@
     return stampOf(b) > stampOf(a) ? b : a;
   }
 
+  function mergeEntry(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    const aDel = !!a.deleted;
+    const bDel = !!b.deleted;
+    if (aDel !== bDel) {
+      const live = aDel ? b : a;
+      const dead = aDel ? a : b;
+      const undeletedAt = String(live.undeletedAt || '');
+      const deletedAt = String(dead.deletedAt || dead.updatedAt || '');
+      if (undeletedAt && undeletedAt > deletedAt) return live;
+      return dead;
+    }
+    return newer(a, b);
+  }
+
   function mergeById(localRows, remoteRows) {
     const map = new Map();
     (localRows || []).forEach((row) => {
@@ -748,7 +1227,7 @@
     (remoteRows || []).forEach((row) => {
       if (!row || !row.id) return;
       const prev = map.get(row.id);
-      map.set(row.id, prev ? newer(prev, row) : row);
+      map.set(row.id, prev ? mergeEntry(prev, row) : row);
     });
     return Array.from(map.values());
   }
@@ -815,6 +1294,18 @@
     merged.debts = mergeById(local.debts, remote.debts);
     merged.assets = mergeById(local.assets, remote.assets);
     merged.receivables = mergeById(local.receivables, remote.receivables);
+    merged.wishes = mergeById(local.wishes, remote.wishes);
+    merged.documents = pickField(local, remote, 'documents', 'docsUpdatedAt');
+    merged.meetings = mergeMeetings(local.meetings, remote.meetings);
+    merged.classMemory = pickField(local, remote, 'classMemory', 'classUpdatedAt');
+    merged.splitRef = pickField(local, remote, 'splitRef', 'splitUpdatedAt');
+    merged.currency = pickField(local, remote, 'currency', 'currencyUpdatedAt');
+    merged.usdRate = pickField(local, remote, 'usdRate', 'usdRateUpdatedAt');
+    merged.usdRateUpdatedAt = newerClock(local, remote, 'usdRateUpdatedAt');
+    merged.docsUpdatedAt = newerClock(local, remote, 'docsUpdatedAt');
+    merged.splitUpdatedAt = newerClock(local, remote, 'splitUpdatedAt');
+    merged.classUpdatedAt = newerClock(local, remote, 'classUpdatedAt');
+    merged.currencyUpdatedAt = newerClock(local, remote, 'currencyUpdatedAt');
     merged.members = mergeById(local.members, remote.members);
     merged.activity = mergeById(local.activity, remote.activity)
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
@@ -837,7 +1328,110 @@
     merged.maaserUpdatedAt = newerClock(local, remote, 'maaserUpdatedAt');
     merged.pocketUpdatedAt = newerClock(local, remote, 'pocketUpdatedAt');
     merged.settingsUpdatedAt = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '') ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
+    merged.setup = mergeSetup(local.setup, remote.setup);
+    if (String(remote.mesilaFormsUpdatedAt || '') > String(local.mesilaFormsUpdatedAt || '')) {
+      merged.mesilaForms = sanitizeMesilaForms(remote.mesilaForms);
+      merged.mesilaFormsUpdatedAt = remote.mesilaFormsUpdatedAt || '';
+    } else {
+      merged.mesilaForms = sanitizeMesilaForms(local.mesilaForms);
+      merged.mesilaFormsUpdatedAt = local.mesilaFormsUpdatedAt || '';
+    }
     return merged;
+  }
+
+  function answerLeaves(answers) {
+    const out = {};
+    Object.keys(answers || {}).forEach((key) => {
+      if (isUnsafeKey(key)) return;
+      const value = answers[key];
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        Object.keys(value).forEach((child) => {
+          if (isUnsafeKey(child)) return;
+          out[key + '.' + child] = value[child];
+        });
+      } else out[key] = value;
+    });
+    return out;
+  }
+
+  function stampSetupAnswers(setup, now) {
+    if (!setup) return setup;
+    const stamp = now || new Date().toISOString();
+    const next = Object.assign({}, setup.answersAt || {});
+    Object.keys(answerLeaves(setup.answers || {})).forEach((path) => { next[path] = stamp; });
+    setup.answersAt = next;
+    return setup;
+  }
+
+  function mergeAnswers(localSetup, remoteSetup) {
+    const local = (localSetup && localSetup.answers) || {};
+    const remote = (remoteSetup && remoteSetup.answers) || {};
+    const localLeaves = answerLeaves(local);
+    const remoteLeaves = answerLeaves(remote);
+    const localNewerSetup = String((localSetup && localSetup.updatedAt) || '') >= String((remoteSetup && remoteSetup.updatedAt) || '');
+    const paths = new Set([...Object.keys(localLeaves), ...Object.keys(remoteLeaves)]);
+    const leaves = {};
+    paths.forEach((path) => {
+      const localHas = Object.prototype.hasOwnProperty.call(localLeaves, path);
+      const remoteHas = Object.prototype.hasOwnProperty.call(remoteLeaves, path);
+      const lt = String((localSetup && localSetup.answersAt && localSetup.answersAt[path]) || '');
+      const rt = String((remoteSetup && remoteSetup.answersAt && remoteSetup.answersAt[path]) || '');
+      let useRemote = !localHas && remoteHas;
+      if (localHas && remoteHas) {
+        if (lt || rt) useRemote = rt > lt || (rt === lt && !localNewerSetup);
+        else useRemote = !localNewerSetup;
+      }
+      leaves[path] = useRemote ? remoteLeaves[path] : localLeaves[path];
+    });
+    const out = {};
+    Object.keys(leaves).forEach((path) => {
+      const dot = path.indexOf('.');
+      if (dot < 0) {
+        if (!isUnsafeKey(path)) out[path] = leaves[path];
+        return;
+      }
+      const parent = path.slice(0, dot);
+      const child = path.slice(dot + 1);
+      if (isUnsafeKey(parent) || isUnsafeKey(child)) return;
+      if (!Object.prototype.hasOwnProperty.call(out, parent) || !out[parent] || typeof out[parent] !== 'object') {
+        out[parent] = {};
+      }
+      out[parent][child] = leaves[path];
+    });
+    return out;
+  }
+
+  function mergeAnswersAt(localSetup, remoteSetup) {
+    const out = Object.assign({}, (remoteSetup && remoteSetup.answersAt) || {}, (localSetup && localSetup.answersAt) || {});
+    Object.keys((remoteSetup && remoteSetup.answersAt) || {}).forEach((key) => {
+      const localStamp = String((localSetup && localSetup.answersAt && localSetup.answersAt[key]) || '');
+      const remoteStamp = String(remoteSetup.answersAt[key] || '');
+      if (remoteStamp >= localStamp) out[key] = remoteSetup.answersAt[key];
+    });
+    return out;
+  }
+
+  function laterDay(a, b) {
+    return String(a || '') >= String(b || '') ? (a || b || '') : (b || '');
+  }
+
+  function mergeSetup(localSetup, remoteSetup) {
+    const local = localSetup || {};
+    const remote = remoteSetup || {};
+    const remoteNewer = String(remote.updatedAt || '') > String(local.updatedAt || '');
+    const newer = remoteNewer ? remote : local;
+    const older = remoteNewer ? local : remote;
+    return {
+      updatedAt: newer.updatedAt || older.updatedAt || '',
+      generated: !!(local.generated || remote.generated),
+      keptExisting: !!(local.keptExisting || remote.keptExisting),
+      answers: mergeAnswers(local, remote),
+      answersAt: mergeAnswersAt(local, remote),
+      confirmed: Object.assign({}, older.confirmed || {}, newer.confirmed || {}),
+      lastQuestionOn: newer.lastQuestionOn || older.lastQuestionOn || '',
+      questionDoneOn: laterDay(local.questionDoneOn, remote.questionDoneOn),
+      billsMonth: laterDay(local.billsMonth, remote.billsMonth),
+    };
   }
 
   function stampRows(rows, now) {
@@ -861,7 +1455,7 @@
     next.lang = current.lang;
     next.lastCategory = current.lastCategory;
     next.members = (current.members || []).map((member) => Object.assign({}, member));
-    ['entries', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables'].forEach((key) => {
+    ['entries', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables', 'wishes'].forEach((key) => {
       const restoredRows = stampRows(next[key], now);
       next[key] = restoredRows.concat(tombstoneMissing(current[key], restoredRows, now));
     });
@@ -890,7 +1484,38 @@
     next.maaserUpdatedAt = now;
     next.pocketUpdatedAt = now;
     if (next.checkIn) next.checkIn.updatedAt = now;
+    next.docsUpdatedAt = now;
+    next.splitUpdatedAt = now;
+    next.classUpdatedAt = now;
+    next.currencyUpdatedAt = now;
+    next.usdRateUpdatedAt = now;
+    next.mesilaFormsUpdatedAt = now;
+    Object.keys(next.meetings || {}).forEach((ym) => {
+      next.meetings[ym] = Object.assign({}, next.meetings[ym], { updatedAt: now });
+    });
     return next;
+  }
+
+  function mergeMeetings(localRows, remoteRows) {
+    const out = {};
+    const keys = new Set([...Object.keys(localRows || {}), ...Object.keys(remoteRows || {})]);
+    keys.forEach((key) => {
+      const a = localRows && localRows[key];
+      const b = remoteRows && remoteRows[key];
+      if (a && b) {
+        const remoteNewer = String(b.updatedAt || '') > String(a.updatedAt || '');
+        const newer = remoteNewer ? b : a;
+        const older = remoteNewer ? a : b;
+        out[key] = {
+          step: Math.max(Number(a.step) || 0, Number(b.step) || 0),
+          conclusion: newer.conclusion || older.conclusion || '',
+          husband: !!(a.husband || b.husband),
+          wife: !!(a.wife || b.wife),
+          updatedAt: newer.updatedAt || older.updatedAt || '',
+        };
+      } else out[key] = a || b;
+    });
+    return out;
   }
 
   function mergePlans(localPlans, remotePlans) {

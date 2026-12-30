@@ -49,73 +49,101 @@
     downloadBlob(`budget-backup-${new Date().toISOString().slice(0, 10)}.json`, new Blob([text], { type: 'application/json' }));
   }
 
-  function parseCsv(text) {
-    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+  function csvHeaderLine(text) {
+    return String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).find((line) => String(line).trim()) || '';
+  }
+
+  function isAppCsvExport(text) {
+    const header = csvHeaderLine(text).toLowerCase();
+    if (!header) return false;
+    const hasCategoryId = header.includes('categoryid') || header.includes('category_id');
+    const hasCategory = /(^|,)\s*category\s*(,|$)/.test(header) || header.includes('קטגוריה');
+    const hasClassification = header.includes('classification') || header.includes('סיווג');
+    return hasCategoryId || (hasCategory && hasClassification);
+  }
+
+  function csvTextToObjects(text) {
+    const Store = window.BudgetStore;
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     if (!lines.length) return [];
-    const split = (line) => {
-      const out = [];
-      let cur = '';
-      let q = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (q && line[i + 1] === '"') {
-            cur += '"';
-            i++;
-          } else q = !q;
-        } else if (ch === ',' && !q) {
-          out.push(cur);
-          cur = '';
-        } else cur += ch;
-      }
-      out.push(cur);
-      return out;
-    };
-    const headers = split(lines[0]).map((h) => h.trim());
-    const rows = [];
-    for (let i = 1; i < lines.length; i++) {
-      const cols = split(lines[i]);
+    const header = Store.csvCols(lines[0]);
+    return lines.slice(1).map((line) => {
+      const cols = Store.csvCols(line);
       const obj = {};
-      headers.forEach((h, idx) => {
-        obj[h] = cols[idx];
+      header.forEach((name, i) => {
+        obj[String(name || '').trim()] = cols[i] == null ? '' : cols[i];
       });
-      rows.push(obj);
+      return obj;
+    });
+  }
+
+  function parseCsv(text) {
+    const Store = window.BudgetStore;
+    if (isAppCsvExport(text)) {
+      const entries = Store.parseImportRows(csvTextToObjects(text));
+      const objects = entries.map((row) => ({
+        date: row.date,
+        type: row.type,
+        amount: row.amount,
+        note: row.note || '',
+        categoryId: row.categoryId,
+        classification: row.classification || '',
+        Description: row.note || '',
+      }));
+      objects.skipped = entries.skipped || 0;
+      return objects;
     }
-    return rows;
+    const bankRows = Store.parseBankCsv(text);
+    const skipped = bankRows.skipped || 0;
+    const objects = bankRows.map((row) => ({
+      date: row.date,
+      type: row.type,
+      amount: row.amount,
+      note: row.note || row.merchant || '',
+      categoryId: row.categoryId,
+      Description: row.merchant || '',
+    }));
+    objects.skipped = skipped;
+    return objects;
   }
 
   async function importFile(file) {
+    const Store = window.BudgetStore;
     const name = (file.name || '').toLowerCase();
     if (name.endsWith('.json')) {
       const text = await file.text();
-      return { kind: 'backup', state: window.BudgetStore.parseBackup(text) };
+      return { kind: 'backup', state: Store.parseBackup(text) };
     }
-    let rows = [];
     if (name.endsWith('.csv') || file.type.includes('csv') || file.type.includes('text')) {
-      rows = parseCsv(await file.text());
-    } else {
-      if (typeof XLSX === 'undefined') throw new Error('XLSX missing');
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-      // Normalize excel date serials
-      rows = rows.map((r) => {
-        const next = { ...r };
-        const d = next.date || next.תאריך || next.Date;
-        if (typeof d === 'number' && XLSX.SSF) {
-          const parsed = XLSX.SSF.parse_date_code(d);
-          if (parsed) {
-            const mm = String(parsed.m).padStart(2, '0');
-            const dd = String(parsed.d).padStart(2, '0');
-            next.date = `${parsed.y}-${mm}-${dd}`;
-          }
-        }
-        return next;
-      });
+      const text = await file.text();
+      if (isAppCsvExport(text)) {
+        const entries = Store.parseImportRows(csvTextToObjects(text));
+        return { kind: 'entries', entries, imported: entries.length, skipped: entries.skipped || 0 };
+      }
+      const bankRows = Store.parseBankCsv(text);
+      const entries = Store.bankRowsToEntries(bankRows);
+      return { kind: 'entries', entries, imported: entries.length, skipped: bankRows.skipped || 0 };
     }
-    const entries = window.BudgetStore.parseImportRows(rows);
-    return { kind: 'entries', entries };
+    if (typeof XLSX === 'undefined') throw new Error('XLSX missing');
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    let rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+    rows = rows.map((r) => {
+      const next = { ...r };
+      const d = next.date || next.תאריך || next.Date;
+      if (typeof d === 'number' && XLSX.SSF) {
+        const parsed = XLSX.SSF.parse_date_code(d);
+        if (parsed) {
+          const mm = String(parsed.m).padStart(2, '0');
+          const dd = String(parsed.d).padStart(2, '0');
+          next.date = `${parsed.y}-${mm}-${dd}`;
+        }
+      }
+      return next;
+    });
+    const entries = Store.parseImportRows(rows);
+    return { kind: 'entries', entries, imported: entries.length, skipped: entries.skipped || 0 };
   }
 
   window.BudgetIO = { exportCsv, exportExcel, exportJson, importFile, parseCsv, downloadBlob };

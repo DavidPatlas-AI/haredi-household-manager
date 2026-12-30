@@ -2904,6 +2904,11 @@ window.HOLIDAY_PRESETS = [
   { id: 'chanukah', groups: ['exp-kislev'], categoryId: 'exp-chanukah', he: 'חנוכה', ru: 'Ханука' },
   { id: 'purim', groups: ['exp-adar'], categoryId: 'exp-purim', he: 'פורים', ru: 'Пурим' },
   { id: 'shavuot', groups: ['exp-sivan'], categoryId: 'exp-shavuot', he: 'שבועות', ru: 'Шавуот' },
+  { id: 'kislev', groups: [], categoryId: 'm-exp-74bd3cc8', he: 'תוספות כסלו', ru: 'Добавки Кислева' },
+  { id: 'tubishvat', groups: ['exp-shevat'], categoryId: 'm-exp-b6b39182', he: 'ט״ו בשבט', ru: 'Ту би-Шват' },
+  { id: 'lagbaomer', groups: ['exp-iyar'], categoryId: 'm-exp-dfd991d3', he: 'ל״ג בעומר', ru: 'Лаг ба-Омер' },
+  { id: 'summer', groups: ['exp-summer'], categoryId: 'm-exp-5eaef303', he: 'קיץ ובין הזמנים', ru: 'Лето и бейн а-зманим' },
+  { id: 'school', groups: [], categoryId: 'm-exp-school-prep', he: 'תחילת שנה', ru: 'Начало учёбы' },
 ];
 
 window.holidayCategoryIds = function holidayCategoryIds(preset) {
