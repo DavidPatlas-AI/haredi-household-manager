@@ -250,6 +250,200 @@
     }, opts && opts.action ? 4500 : 2200);
   }
 
+  const RLM = '\u200F';
+  const LRM = '\u200E';
+
+  function plainMoney(n) {
+    return `${LRM}${moneyText(n)}${LRM}`;
+  }
+
+  function shareLine(label, value) {
+    return `${RLM}${label}: ${value}`;
+  }
+
+  function formatShareBlock(title, lines) {
+    const head = title ? `${RLM}*${title}*` : '';
+    return [head].concat(lines.filter(Boolean)).join('\n').trim();
+  }
+
+  async function writeClipboard(text) {
+    const value = String(text || '');
+    if (!value) return false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (e) { /* fall through */ }
+    }
+    const area = document.createElement('textarea');
+    area.value = value;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;';
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    area.remove();
+    return ok;
+  }
+
+  async function copyText(text, btn) {
+    const ok = await writeClipboard(text);
+    if (ok) {
+      markCopied(btn);
+      toast(t('copiedOk'));
+      return true;
+    }
+    toast(t('copyFailed'));
+    return false;
+  }
+
+  async function shareText(text, title, btn) {
+    const value = String(text || '');
+    if (!value) return false;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: title || t('appName'), text: value });
+        markCopied(btn, t('sharedOk'));
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false;
+      }
+    }
+    return copyText(value, btn);
+  }
+
+  function markCopied(btn, label) {
+    if (!btn) return;
+    const prev = btn.dataset.label || btn.textContent;
+    btn.dataset.label = prev;
+    btn.textContent = label || t('copiedCheck');
+    btn.classList.add('copied');
+    clearTimeout(btn._copiedTimer);
+    btn._copiedTimer = setTimeout(() => {
+      btn.textContent = btn.dataset.label || prev;
+      btn.classList.remove('copied');
+    }, 1800);
+  }
+
+  function copyShareButtons(opts) {
+    const copyId = (opts && opts.copyId) || 'btn-copy';
+    const shareId = (opts && opts.shareId) || 'btn-share';
+    return `<button type="button" class="btn" id="${escapeHtml(copyId)}" aria-label="${t('copyAction')}">${t('copyAction')}</button>
+      <button type="button" class="btn" id="${escapeHtml(shareId)}" aria-label="${t('shareAction')}">${t('shareAction')}</button>`;
+  }
+
+  function copyShareBar(opts) {
+    return `<div class="copy-share-bar">${copyShareButtons(opts)}</div>`;
+  }
+
+  function bindCopyShare(root, getText, opts) {
+    if (!root) return;
+    const copyId = (opts && opts.copyId) || 'btn-copy';
+    const shareId = (opts && opts.shareId) || 'btn-share';
+    const title = (opts && opts.title) || t('appName');
+    const copyBtn = root.querySelector(`#${copyId}`) || (root.id === copyId ? root : null);
+    const shareBtn = root.querySelector ? root.querySelector(`#${shareId}`) : null;
+    const resolve = typeof getText === 'function' ? getText : () => getText;
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        await copyText(resolve(), copyBtn);
+      });
+    }
+    if (shareBtn) {
+      shareBtn.addEventListener('click', async () => {
+        await shareText(resolve(), title, shareBtn);
+      });
+    }
+  }
+
+  function prevMonthKey(ym) {
+    const [y, m] = String(ym || currentYM()).split('-').map(Number);
+    const d = new Date(y, m - 2, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function monthSummaryText() {
+    const ym = currentYM();
+    const year = String(new Date().getFullYear());
+    const m = Store.mesilaBalances(state, ym, year);
+    return formatShareBlock(t('monthSummaryTitle'), [
+      shareLine(t('leftThisMonth'), plainMoney(m.cashBalance)),
+      shareLine(t('income'), plainMoney(m.cashIncome)),
+      shareLine(t('expenses'), plainMoney(m.cashExpenseAll)),
+      shareLine(t('mesilaMonthly'), plainMoney(m.monthlyBalance)),
+      shareLine(t('mesilaYearly'), plainMoney(m.yearlyBalance)),
+      shareLine(t('mesilaWithDebt'), plainMoney(m.weightedMonth)),
+      shareLine(t('mesilaWithoutDebt'), plainMoney(m.weightedMonthNoDebt)),
+    ]);
+  }
+
+  function mesilaSummaryText() {
+    const ym = currentYM();
+    const year = String(new Date().getFullYear());
+    const m = Store.mesilaBalances(state, ym, year);
+    return formatShareBlock(`${t('mesilaSummary')} · ${gregorianMonthLabel(ym)}`, [
+      shareLine(t('mesilaMonthly'), plainMoney(m.monthlyBalance)),
+      shareLine(t('mesilaYearly'), plainMoney(m.yearlyBalance)),
+      shareLine(t('mesilaWithDebt'), plainMoney(m.weightedMonth)),
+      shareLine(t('mesilaWithoutDebt'), plainMoney(m.weightedMonthNoDebt)),
+      shareLine(t('yearlyFund'), plainMoney(m.funds.yearlyMonthly)),
+      shareLine(t('multiYearFund'), plainMoney(m.funds.multiYearMonthly)),
+    ]);
+  }
+
+  function meetingSummaryText() {
+    const ym = currentYM();
+    const row = (state.meetings && state.meetings[ym]) || {};
+    const m = Store.mesilaBalances(state, ym, String(new Date().getFullYear()));
+    const fund = window.BudgetGuide ? window.BudgetGuide.yearlyFund(state, String(new Date().getFullYear())) : { balance: 0 };
+    return formatShareBlock(t('meetingTitle'), [
+      shareLine(t('meetingBalance'), plainMoney(m.monthlyBalance)),
+      shareLine(t('meetingFund'), plainMoney(fund.balance || 0)),
+      shareLine(t('meetingDebts'), plainMoney(m.debtTotal || 0)),
+      shareLine(t('meetingPlan'), plainMoney(window.BudgetGuide ? window.BudgetGuide.planAmount(state, 'monthly') : 0)),
+      row.conclusion ? shareLine(t('meetingClose'), row.conclusion) : '',
+      row.husband || row.wife ? shareLine(t('confirmHusband') + '/' + t('confirmWife'), [row.husband ? t('confirmHusband') : '', row.wife ? t('confirmWife') : ''].filter(Boolean).join(', ')) : '',
+    ]);
+  }
+
+  function reportsSummaryText() {
+    const ym = currentYM();
+    const reportSel = $('#report-member');
+    const reportMember = (reportSel && reportSel.value) || '';
+    const monthEntriesList = monthEntries(ym).filter((e) => e.type === 'expense' && !(window.isTransferCategory && window.isTransferCategory(e.categoryId)) && matchesMember(e, reportMember) && matchesScope(e, historyScope));
+    const byCat = {};
+    monthEntriesList.forEach((e) => {
+      byCat[e.categoryId] = (byCat[e.categoryId] || 0) + Number(e.amount);
+    });
+    const catLines = Object.keys(byCat)
+      .sort((a, b) => byCat[b] - byCat[a])
+      .slice(0, 12)
+      .map((id) => shareLine(catLabel(id, state.lang), plainMoney(byCat[id])));
+    const summary = Store.classificationSummary(state, ym, reportMember);
+    const classLines = [
+      ['mitzvah', t('classMitzvah')],
+      ['essential', t('classEssential')],
+      ['useful', t('classUseful')],
+      ['luxury', t('classLuxury')],
+      ['unset', t('classUnset')],
+    ].filter(([k]) => Number(summary[k] || 0) > 0)
+      .map(([k, label]) => shareLine(label, plainMoney(summary[k])));
+    const pay = window.BudgetGuide ? window.BudgetGuide.paySplit(state, ym) : { cash: 0, bank: 0, credit: 0 };
+    return formatShareBlock(t('navReports') + ' · ' + gregorianMonthLabel(ym), [
+      `${RLM}*${t('byCategory')}*`,
+      ...catLines,
+      classLines.length ? `${RLM}*${t('byClassification')}*` : '',
+      ...classLines,
+      `${RLM}*${t('paySplit')}*`,
+      shareLine(t('payCash'), plainMoney(pay.cash || 0)),
+      shareLine(t('payBank'), plainMoney(pay.bank || 0)),
+      shareLine(t('payCredit'), plainMoney(pay.credit || 0)),
+    ]);
+  }
+
   function resolvedTheme() {
     const saved = document.documentElement.getAttribute('data-theme') || storageGet(THEME_KEY) || '';
     if (saved === 'light' || saved === 'dark') return saved;
@@ -510,6 +704,16 @@
     paintMoneyEl($('#mesila-fund-year'), m.funds.yearlyMonthly);
     paintMoneyEl($('#mesila-fund-multi'), m.funds.multiYearMonthly);
     paintSyncStatus();
+    const homeShare = $('#home-share-bar');
+    if (homeShare) {
+      homeShare.innerHTML = copyShareButtons({ copyId: 'home-copy', shareId: 'home-share' });
+      bindCopyShare(homeShare, () => monthSummaryText(), { copyId: 'home-copy', shareId: 'home-share', title: t('monthSummaryTitle') });
+    }
+    const mesilaShare = $('#mesila-share-bar');
+    if (mesilaShare) {
+      mesilaShare.innerHTML = copyShareButtons({ copyId: 'mesila-copy', shareId: 'mesila-share' });
+      bindCopyShare(mesilaShare, () => mesilaSummaryText(), { copyId: 'mesila-copy', shareId: 'mesila-share', title: t('mesilaSummary') });
+    }
 
     const warnings = [];
     Object.entries(state.limits || {}).forEach(([catId, limit]) => {
@@ -617,16 +821,42 @@
     const byBit = e.memberName ? `<div class="sub added-by">${escapeHtml(t('addedBy'))} ${escapeHtml(e.memberName)}</div>` : '';
     return `<article class="entry-item" data-id="${escapeHtml(e.id)}">
       <div class="meta">
-        <div class="title">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
-        <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}${escapeHtml(classBit)}</div>
+        <div class="title selectable">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
+        <div class="sub selectable">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}${escapeHtml(classBit)}</div>
         ${byBit}
       </div>
-      <div class="amt ${typeClass}">${signedMoney(e.type, e.amount)}</div>
+      <div class="amt ${typeClass} selectable">${signedMoney(e.type, e.amount)}</div>
       <div class="entry-actions">
         <button type="button" class="btn ghost" data-action="edit" aria-label="${t('edit')}">${t('edit')}</button>
+        <button type="button" class="btn ghost" data-action="duplicate" aria-label="${t('duplicateEntry')}">${t('duplicateEntry')}</button>
         <button type="button" class="btn danger" data-action="delete" aria-label="${t('delete')}">${t('delete')}</button>
       </div>
     </article>`;
+  }
+
+  function duplicateEntry(id) {
+    const e = state.entries.find((x) => x.id === id && !x.deleted);
+    if (!e) {
+      toast(t('entryGone'));
+      return;
+    }
+    editId = null;
+    entryDraft = {
+      type: e.type,
+      amount: String(toDisplayAmount(e.amount)),
+      categoryId: e.categoryId,
+      date: todayISO(),
+      note: e.note || '',
+      classification: e.classification || '',
+      payMethod: e.payMethod || '',
+    };
+    $('#modal-title').textContent = t('addEntry');
+    $('#modal-body').innerHTML = renderEntryForm();
+    bindEntryForm($('#modal-body'));
+    associateLabels($('#modal-body'));
+    openModal();
+    const amount = $('#entry-amount');
+    if (amount) requestAnimationFrame(() => amount.focus());
   }
 
   function bindEntryActions(root) {
@@ -634,6 +864,7 @@
       btn.addEventListener('click', () => {
         const id = btn.closest('[data-id]').dataset.id;
         if (btn.dataset.action === 'edit') openEntryModal(id);
+        if (btn.dataset.action === 'duplicate') duplicateEntry(id);
         if (btn.dataset.action === 'delete') deleteEntry(id);
       });
     });
@@ -846,6 +1077,11 @@
         btn.setAttribute('aria-pressed', historyScope === btn.dataset.scope ? 'true' : 'false');
         btn.onclick = () => { historyScope = btn.dataset.scope; renderReports(); };
       });
+    }
+    const reportShare = $('#reports-share-bar');
+    if (reportShare) {
+      reportShare.innerHTML = copyShareButtons({ copyId: 'reports-copy', shareId: 'reports-share' });
+      bindCopyShare(reportShare, () => reportsSummaryText(), { copyId: 'reports-copy', shareId: 'reports-share', title: t('navReports') });
     }
   }
 
@@ -1387,13 +1623,34 @@
     });
   }
 
+  function lastMonthPlanCandidates() {
+    const prev = prevMonthKey(currentYM());
+    const spent = {};
+    Store.entriesForMonth(state, prev).forEach((e) => {
+      if (e.deleted || e.type !== 'expense') return;
+      if (window.isTransferCategory && window.isTransferCategory(e.categoryId)) return;
+      spent[e.categoryId] = (spent[e.categoryId] || 0) + Number(e.amount || 0);
+    });
+    return Object.keys(spent)
+      .map((categoryId) => {
+        const amount = Store.clampAmount ? Store.clampAmount(spent[categoryId]) : Math.round(spent[categoryId] * 100) / 100;
+        const current = state.plans && state.plans[categoryId] && !state.plans[categoryId].deleted
+          ? Number(state.plans[categoryId].amount || 0)
+          : 0;
+        return { categoryId, amount, current, changed: !(current > 0 && Math.abs(current - amount) < 0.001) };
+      })
+      .filter((row) => row.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+  }
+
   function renderPlans() {
     const ym = currentYM();
     const year = String(new Date().getFullYear());
     const rows = Store.plannedVsActual(state, ym, year);
     const catOpts = groupedCategoryOptions('expense') + groupedCategoryOptions('income');
     return `
-      <form id="plan-form" class="panel" style="box-shadow:none;margin:0 0 12px">
+      <button type="button" class="btn block" id="copy-last-month-plans">${t('copyLastMonthPlans')}</button>
+      <form id="plan-form" class="panel" style="box-shadow:none;margin:12px 0">
         <div class="field"><label>${t('category')}</label><select name="categoryId" id="plan-category" required>${catOpts}</select></div>
         <div class="field"><label>${t('frequency')}</label>
           <select name="frequency" id="plan-frequency"><option value="monthly">${t('freqMonthly')}</option><option value="yearly">${t('freqYearly')}</option></select></div>
@@ -1402,17 +1659,49 @@
       </form>
       <div class="stack">${rows.map((r) => `
         <div class="panel" style="box-shadow:none;margin:0" data-plan="${escapeHtml(r.categoryId)}">
-          <div class="row-between"><strong>${escapeHtml(catLabel(r.categoryId, state.lang))}</strong>
+          <div class="row-between"><strong class="selectable">${escapeHtml(catLabel(r.categoryId, state.lang))}</strong>
             <span class="badge">${r.frequency === 'yearly' ? t('freqYearly') : t('freqMonthly')}</span></div>
-          <div class="kv"><span>${t('planned')}</span><strong class="money" dir="ltr">${moneyText(r.planned)}</strong></div>
-          <div class="kv"><span>${t('actual')}</span><strong class="money" dir="ltr">${moneyText(r.actual)}</strong></div>
-          <div class="kv"><span>${t('remaining')}</span><strong class="money" dir="ltr">${moneyText(r.remaining)}</strong></div>
+          <div class="kv"><span>${t('planned')}</span><strong class="money selectable" dir="ltr">${moneyText(r.planned)}</strong></div>
+          <div class="kv"><span>${t('actual')}</span><strong class="money selectable" dir="ltr">${moneyText(r.actual)}</strong></div>
+          <div class="kv"><span>${t('remaining')}</span><strong class="money selectable" dir="ltr">${moneyText(r.remaining)}</strong></div>
           <div class="progress ${r.actual > r.planned ? 'warn' : ''}"><span style="width:${r.planned ? Math.min(100, Math.round((r.actual / r.planned) * 100)) : 0}%"></span></div>
           <button type="button" class="btn danger" data-del-plan="${escapeHtml(r.categoryId)}" style="margin-top:8px">${t('delete')}</button>
         </div>`).join('') || `<div class="empty muted">${t('noEntries')}</div>`}</div>`;
   }
 
   function bindPlans(root) {
+    const copyPlans = $('#copy-last-month-plans', root);
+    if (copyPlans) {
+      copyPlans.addEventListener('click', () => {
+        const candidates = lastMonthPlanCandidates();
+        const changes = candidates.filter((row) => row.changed);
+        if (!candidates.length) {
+          toast(t('copyLastMonthEmpty'));
+          return;
+        }
+        if (!changes.length) {
+          toast(t('copyLastMonthNone'));
+          return;
+        }
+        const preview = changes.slice(0, 8).map((row) => `${catLabel(row.categoryId, state.lang)}: ${moneyText(row.amount)}`).join('\n');
+        const more = changes.length > 8 ? `\n… +${changes.length - 8}` : '';
+        if (!confirm(`${t('copyLastMonthConfirm')}\n\n${preview}${more}`)) return;
+        const now = new Date().toISOString();
+        state.plans = state.plans || {};
+        changes.forEach((row) => {
+          state.plans[row.categoryId] = {
+            amount: row.amount,
+            frequency: 'monthly',
+            deleted: false,
+            updatedAt: now,
+          };
+          syncLinkedBill(row.categoryId, row.amount);
+        });
+        persist();
+        toast(t('copyLastMonthDone').replace('{n}', String(changes.length)));
+        openMorePanel('plans');
+      });
+    }
     const planCat = $('#plan-category', root);
     const planFreq = $('#plan-frequency', root);
     function syncPlanFrequency() {
@@ -2473,9 +2762,9 @@
       <div class="kv"><span>${t('memberName')}</span><strong>${escapeHtml(snap.memberName)}</strong></div>
       <label class="legacy-toggle"><input type="checkbox" id="pocket-toggle" ${state.pocketMoney ? 'checked' : ''} /> ${t('pocketMoney')}</label>
       <div class="stack">${members}</div>
-      <div class="field"><label>${t('inviteLink')}</label><input id="invite-link" readonly dir="ltr" value="${escapeHtml(invite)}" /></div>
+      <div class="field"><label>${t('inviteLink')}</label><input id="invite-link" class="selectable" readonly dir="ltr" value="${escapeHtml(invite)}" /></div>
       <img id="invite-qr" alt="${escapeHtml(t('inviteQr'))}" width="180" height="180" />
-      <button type="button" class="btn block" id="copy-invite">${t('copyInvite')}</button>
+      ${copyShareBar({ copyId: 'copy-invite', shareId: 'share-invite' })}
       <button type="button" class="btn block" id="sync-now">${t('syncNow')}</button>
       ${snap.creator ? `<button type="button" class="btn block" id="rotate-key">${t('rotateKey')}</button>` : ''}
       ${snap.creator ? `<p class="muted">${t('creatorStays')}</p>` : `<button type="button" class="btn danger block" id="leave-household">${t('leaveHousehold')}</button>`}`;
@@ -2573,11 +2862,10 @@
     }
     fillPendingInvite();
     paintInviteQr(window.HouseholdSync && window.HouseholdSync.currentInvite());
-    const copy = $('#copy-invite', root);
-    if (copy) copy.addEventListener('click', async () => {
-      const link = $('#invite-link', root).value;
-      try { await navigator.clipboard.writeText(link); toast(t('copied')); } catch (e) { toast(link); }
-    });
+    bindCopyShare(root, () => {
+      const link = ($('#invite-link', root) && $('#invite-link', root).value) || (window.HouseholdSync && window.HouseholdSync.currentInvite()) || '';
+      return link;
+    }, { copyId: 'copy-invite', shareId: 'share-invite', title: t('inviteLink') });
     const syncBtn = $('#sync-now', root);
     if (syncBtn) syncBtn.addEventListener('click', () => window.HouseholdSync.syncNow({ force: true }).then(() => openMorePanel('household')));
     const rotate = $('#rotate-key', root);
@@ -3272,16 +3560,108 @@
     });
   }
 
+  function lastMonthBillCandidates() {
+    const ym = currentYM();
+    const prev = prevMonthKey(ym);
+    const prevBills = Store.entriesForMonth(state, prev).filter((e) => !e.deleted && e.recurringId);
+    const byRecurring = new Map();
+    prevBills.forEach((e) => {
+      if (!byRecurring.has(e.recurringId)) byRecurring.set(e.recurringId, e);
+    });
+    const out = [];
+    byRecurring.forEach((entry, recurringId) => {
+      const exists = state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && e.recurringId === recurringId);
+      out.push({
+        recurringId,
+        categoryId: entry.categoryId,
+        amount: Number(entry.amount || 0),
+        note: entry.note || '',
+        exists,
+      });
+    });
+    (state.recurring || []).filter((r) => !r.deleted).forEach((r) => {
+      if (byRecurring.has(r.id)) return;
+      const exists = state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && (e.recurringId === r.id));
+      out.push({
+        recurringId: r.id,
+        categoryId: r.categoryId,
+        amount: Number(r.amount || 0),
+        note: r.note || '',
+        exists,
+        fromTemplate: true,
+      });
+    });
+    return out.filter((row) => row.amount > 0);
+  }
+
   function renderBills() {
     const ym = currentYM();
     const rows = (state.recurring || []).filter((row) => !row.deleted);
     return `<p class="muted">${t('confirmBillsHint')}</p>
-      <div class="stack">${rows.map((row) => `<div class="kv"><span>${escapeHtml(catName(row.categoryId))}</span><strong>${moneyText(row.amount)}</strong></div>`).join('') || `<div class="empty">${t('noEntries')}</div>`}</div>
+      <div class="stack">${rows.map((row) => `<div class="kv"><span class="selectable">${escapeHtml(catName(row.categoryId))}</span><strong class="money selectable" dir="ltr">${moneyText(row.amount)}</strong></div>`).join('') || `<div class="empty">${t('noEntries')}</div>`}</div>
+      <button type="button" class="btn block" id="copy-last-month-bills">${t('copyLastMonthBills')}</button>
       <button type="button" class="btn primary block" id="confirm-bills">${t('confirmBills')}</button>
       <p class="muted">${escapeHtml(ym)}</p>`;
   }
 
   function bindBills(root) {
+    const copyBills = $('#copy-last-month-bills', root);
+    if (copyBills) {
+      copyBills.addEventListener('click', () => {
+        const candidates = lastMonthBillCandidates();
+        const fresh = candidates.filter((row) => !row.exists);
+        if (!candidates.length) {
+          toast(t('copyLastMonthEmpty'));
+          return;
+        }
+        if (!fresh.length) {
+          toast(t('copyLastMonthNone'));
+          return;
+        }
+        const preview = fresh.slice(0, 8).map((row) => `${catName(row.categoryId)}: ${moneyText(row.amount)}`).join('\n');
+        const more = fresh.length > 8 ? `\n… +${fresh.length - 8}` : '';
+        if (!confirm(`${t('copyLastMonthBillsConfirm')}\n\n${preview}${more}`)) return;
+        const ym = currentYM();
+        const now = new Date().toISOString();
+        fresh.forEach((row) => {
+          const day = '01';
+          const template = (state.recurring || []).find((r) => r.id === row.recurringId);
+          const useDay = template ? String(Math.min(28, Math.max(1, template.day || 1))).padStart(2, '0') : day;
+          const id = ('r-' + row.recurringId + '-' + ym).slice(0, 80);
+          const buried = state.entries.find((e) => e.id === id && e.deleted);
+          if (buried) {
+            buried.deleted = false;
+            buried.deletedAt = '';
+            buried.amount = row.amount;
+            buried.categoryId = row.categoryId;
+            buried.date = ym + '-' + useDay;
+            buried.recurringId = row.recurringId;
+            buried.note = row.note || '';
+            buried.updatedAt = now;
+            if (window.HouseholdSync) window.HouseholdSync.stampEntry(buried);
+            return;
+          }
+          if (state.entries.some((e) => e.id === id && !e.deleted)) return;
+          const entry = {
+            id,
+            type: 'expense',
+            categoryId: row.categoryId,
+            amount: row.amount,
+            date: ym + '-' + useDay,
+            note: row.note || '',
+            recurringId: row.recurringId,
+            createdAt: now,
+            updatedAt: now,
+          };
+          if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
+          state.entries.push(entry);
+        });
+        persist();
+        toast(t('copyLastMonthDone').replace('{n}', String(fresh.length)));
+        closeModal();
+        setView('history');
+      });
+    }
     const btn = $('#confirm-bills', root);
     if (!btn) return;
     btn.addEventListener('click', () => {
@@ -3519,8 +3899,9 @@
     const saved = row.step >= 5 ? 4 : Math.min(4, Number(row.step) || 0);
     const step = Math.min(4, meetingStep || saved);
     return `<p class="muted">${t('meetingHint')}</p>
+      ${copyShareBar({ copyId: 'meeting-copy', shareId: 'meeting-share' })}
       <strong>${escapeHtml(steps[step])}</strong>
-      <p>${escapeHtml(detail[step])}</p>
+      <p class="selectable">${escapeHtml(detail[step])}</p>
       ${step === 4 ? `<div class="field"><label for="meeting-note">${t('meetingClose')}</label><input id="meeting-note" value="${escapeHtml(row.conclusion || '')}" /></div>` : ''}
       <button type="button" class="btn primary block" id="meeting-next" style="margin-top:8px">${step === 4 ? t('meetingDone') : t('meetingNext')}</button>
       <button type="button" class="btn block" id="meet-husband">${t('confirmHusband')}</button>
@@ -3537,6 +3918,7 @@
   }
 
   function bindMeeting(root) {
+    bindCopyShare(root, () => meetingSummaryText(), { copyId: 'meeting-copy', shareId: 'meeting-share', title: t('meetingTitle') });
     $('#meeting-next', root).addEventListener('click', () => {
       const note = $('#meeting-note', root);
       const current = Math.min(4, meetingStep || 0);

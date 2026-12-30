@@ -48,23 +48,24 @@
           <div id="home-status" class="status-pill status-ok" aria-live="polite"></div>
           <div class="balance-hero">
             <div class="label" data-i18n="leftThisMonth">יתרה החודש</div>
-            <div class="value pos money" id="home-balance" dir="ltr">₪0</div>
+            <div class="value pos money selectable" id="home-balance" dir="ltr">₪0</div>
             <div class="muted balance-hint" data-i18n="balanceHint">הכנסות פחות הוצאות</div>
           </div>
           <div class="stat-row">
             <div class="stat income">
               <span class="k" data-i18n="income">הכנסות</span>
-              <span class="v money" id="home-income" dir="ltr">₪0</span>
+              <span class="v money selectable" id="home-income" dir="ltr">₪0</span>
             </div>
             <div class="stat expense">
               <span class="k" data-i18n="expenses">הוצאות</span>
-              <span class="v money" id="home-expenses" dir="ltr">₪0</span>
+              <span class="v money selectable" id="home-expenses" dir="ltr">₪0</span>
             </div>
           </div>
           <div id="home-members" class="home-members" hidden></div>
           <div class="home-cta">
             <button type="button" class="btn accent block" id="home-add" data-i18n="quickAddExpense">הוספת הוצאה</button>
           </div>
+          <div id="home-share-bar" class="copy-share-bar"></div>
         </div>
         <div id="home-safe" class="panel hidden"></div>
         <div id="home-setup" class="panel hidden"></div>
@@ -77,15 +78,16 @@
             <button type="button" class="help-tip" id="mesila-help" data-i18n-aria="mesilaHelp" aria-label="הסבר מסילה" aria-expanded="false" aria-controls="mesila-help-text">?</button>
           </div>
           <p class="mesila-help-text hidden" id="mesila-help-text" data-i18n="mesilaHelpTip">יתרה חודשית בלי הוצאות שנתיות. המשוקללת מחלקת גם שנתי לחודש.</p>
+          <div id="mesila-share-bar" class="copy-share-bar"></div>
           <details class="mesila-fold" id="mesila-fold">
             <summary data-i18n="mesilaOpen">הצגת היתרות</summary>
             <p class="muted mesila-note" data-i18n="mesilaNoteYearly">בהוצאות שנתיות רושמים רק את התוספת מעבר להוצאה החודשית הרגילה</p>
-            <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money" id="mesila-month" dir="ltr">₪0</strong></div>
-            <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money" id="mesila-year" dir="ltr">₪0</strong></div>
-            <div class="kv"><span data-i18n="mesilaWithDebt">כולל החזרי חובות</span><strong class="money" id="mesila-weighted" dir="ltr">₪0</strong></div>
-            <div class="kv"><span data-i18n="mesilaWithoutDebt">ללא החזרי חובות</span><strong class="money" id="mesila-weighted-nodebt" dir="ltr">₪0</strong></div>
-            <div class="kv"><span data-i18n="yearlyFund">הפרשה חודשית לקופה שנתית</span><strong class="money" id="mesila-fund-year" dir="ltr">₪0</strong></div>
-            <div class="kv"><span data-i18n="multiYearFund">הפרשה חודשית לקופה רב־שנתית</span><strong class="money" id="mesila-fund-multi" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money selectable" id="mesila-month" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money selectable" id="mesila-year" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaWithDebt">כולל החזרי חובות</span><strong class="money selectable" id="mesila-weighted" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaWithoutDebt">ללא החזרי חובות</span><strong class="money selectable" id="mesila-weighted-nodebt" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="yearlyFund">הפרשה חודשית לקופה שנתית</span><strong class="money selectable" id="mesila-fund-year" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="multiYearFund">הפרשה חודשית לקופה רב־שנתית</span><strong class="money selectable" id="mesila-fund-multi" dir="ltr">₪0</strong></div>
           </details>
         </div>
         <div id="home-warnings" class="panel hidden" aria-live="polite"></div>
@@ -115,6 +117,7 @@
         <div class="panel">
           <label class="sr-only" for="report-member" data-i18n="memberFilter">בן משפחה</label>
           <select id="report-member" class="select hidden" aria-label="Member filter"></select>
+          <div id="reports-share-bar" class="copy-share-bar"></div>
         </div>
         <div class="panel">
           <h2 data-i18n="byCategory">פילוח לפי קטגוריה</h2>

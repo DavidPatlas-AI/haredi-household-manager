@@ -528,8 +528,14 @@ a {
 
 .entry-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   grid-column: 1 / -1;
+}
+
+.entry-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .filters {
@@ -1580,6 +1586,45 @@ summary {
   color: var(--ink);
   font-size: 0.92rem;
   border-bottom: 1px solid var(--line);
+}
+
+.copy-share-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.copy-share-bar .btn {
+  flex: 1 1 140px;
+  min-height: var(--touch);
+}
+
+.copy-share-bar .btn.copied {
+  background: color-mix(in srgb, var(--ok) 18%, var(--bg-elevated));
+  color: var(--ok);
+}
+
+.selectable,
+.money,
+.amt,
+.kv strong,
+.balance-hero .value,
+.entry-item .title,
+.entry-item .sub,
+#invite-link {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+button,
+.btn,
+.setup-chip,
+.tool-card,
+.bottom-nav button,
+.fab {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .touch-field,
