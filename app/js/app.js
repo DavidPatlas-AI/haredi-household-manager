@@ -182,8 +182,9 @@
     const parsed = Store.parseMoney ? Store.parseMoney(digits) : Number(String(digits).replace(/,/g, '.'));
     if (parsed == null || !Number.isFinite(parsed)) return { value: '', tooSmall: false };
     const abs = Math.abs(parsed);
+    if (abs > 0 && abs < 0.01) return { value: '', tooSmall: true };
     const clamped = Store.clampAmount ? Store.clampAmount(abs) : abs;
-    if (!(clamped > 0)) return { value: '', tooSmall: abs > 0 && abs < 0.01 };
+    if (!(clamped > 0)) return { value: '', tooSmall: false };
     return { value: String(Math.round(clamped * 100) / 100), tooSmall: false };
   }
 
@@ -3661,19 +3662,19 @@
         exists,
       });
     });
-    (state.recurring || []).filter((r) => !r.deleted).forEach((r) => {
-      if (byRecurring.has(r.id)) return;
-      const exists = state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && (e.recurringId === r.id));
-      out.push({
-        recurringId: r.id,
-        categoryId: r.categoryId,
-        amount: Number(r.amount || 0),
-        note: r.note || '',
-        exists,
-        fromTemplate: true,
-      });
-    });
     return out.filter((row) => row.amount > 0);
+  }
+
+  function templateBillCandidates() {
+    const ym = currentYM();
+    return (state.recurring || []).filter((r) => !r.deleted && Number(r.amount) > 0).map((r) => ({
+      recurringId: r.id,
+      categoryId: r.categoryId,
+      amount: Number(r.amount || 0),
+      note: r.note || '',
+      exists: state.entries.some((e) => !e.deleted && Store.monthKey(e.date) === ym && e.recurringId === r.id),
+      fromTemplate: true,
+    }));
   }
 
   function renderBills() {
@@ -3682,6 +3683,7 @@
     return `<p class="muted">${t('confirmBillsHint')}</p>
       <div class="stack">${rows.map((row) => `<div class="kv"><span class="selectable">${escapeHtml(catName(row.categoryId))}</span><strong class="money selectable" dir="ltr">${moneyText(row.amount)}</strong></div>`).join('') || `<div class="empty">${t('noEntries')}</div>`}</div>
       <button type="button" class="btn block" id="copy-last-month-bills">${t('copyLastMonthBills')}</button>
+      <button type="button" class="btn block" id="copy-template-bills">${t('copyTemplateBills')}</button>
       <button type="button" class="btn primary block" id="confirm-bills">${t('confirmBills')}</button>
       <p class="muted">${escapeHtml(ym)}</p>`;
   }
@@ -3700,14 +3702,9 @@
           toast(t('copyLastMonthNone'));
           return;
         }
-        const lastMonthHadBills = candidates.some((row) => !row.fromTemplate);
-        const preview = fresh.slice(0, 8).map((row) => {
-          const tag = row.fromTemplate ? ` · ${t('copyFromTemplatesTag')}` : '';
-          return `${catName(row.categoryId)}: ${moneyText(row.amount)}${tag}`;
-        }).join('\n');
+        const preview = fresh.slice(0, 8).map((row) => `${catName(row.categoryId)}: ${moneyText(row.amount)}`).join('\n');
         const more = fresh.length > 8 ? `\n… +${fresh.length - 8}` : '';
-        const confirmText = lastMonthHadBills ? t('copyLastMonthBillsConfirm') : t('copyLastMonthBillsFromTemplatesConfirm');
-        if (!confirm(`${confirmText}\n\n${preview}${more}`)) return;
+        if (!confirm(`${t('copyLastMonthBillsConfirm')}\n\n${preview}${more}`)) return;
         const ym = currentYM();
         const now = new Date().toISOString();
         const added = [];
@@ -3723,6 +3720,79 @@
               row: buried,
               snapshot: Object.assign({}, buried),
             });
+            buried.deleted = false;
+            buried.deletedAt = '';
+            buried.undeletedAt = now;
+            buried.amount = row.amount;
+            buried.categoryId = row.categoryId;
+            buried.date = ym + '-' + useDay;
+            buried.recurringId = row.recurringId;
+            buried.note = row.note || '';
+            buried.updatedAt = now;
+            if (window.HouseholdSync) window.HouseholdSync.stampEntry(buried);
+            return;
+          }
+          if (state.entries.some((e) => e.id === id && !e.deleted)) return;
+          const entry = {
+            id,
+            type: 'expense',
+            categoryId: row.categoryId,
+            amount: row.amount,
+            date: ym + '-' + useDay,
+            note: row.note || '',
+            recurringId: row.recurringId,
+            createdAt: now,
+            updatedAt: now,
+          };
+          if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
+          state.entries.push(entry);
+          added.push(entry);
+        });
+        if (!persist()) {
+          added.forEach((entry) => {
+            const idx = state.entries.indexOf(entry);
+            if (idx >= 0) state.entries.splice(idx, 1);
+          });
+          revived.forEach((item) => {
+            Object.keys(item.row).forEach((key) => {
+              if (!(key in item.snapshot)) delete item.row[key];
+            });
+            Object.assign(item.row, item.snapshot);
+          });
+          return;
+        }
+        toast(t('copyLastMonthDone').replace('{n}', String(fresh.length)));
+        closeModal();
+        setView('history');
+      });
+    }
+    const copyTemplates = $('#copy-template-bills', root);
+    if (copyTemplates) {
+      copyTemplates.addEventListener('click', () => {
+        const candidates = templateBillCandidates();
+        const fresh = candidates.filter((row) => !row.exists);
+        if (!candidates.length) {
+          toast(t('copyTemplatesEmpty'));
+          return;
+        }
+        if (!fresh.length) {
+          toast(t('copyLastMonthNone'));
+          return;
+        }
+        const preview = fresh.slice(0, 8).map((row) => `${catName(row.categoryId)}: ${moneyText(row.amount)}`).join('\n');
+        const more = fresh.length > 8 ? `\n… +${fresh.length - 8}` : '';
+        if (!confirm(`${t('copyTemplateBillsConfirm')}\n\n${preview}${more}`)) return;
+        const ym = currentYM();
+        const now = new Date().toISOString();
+        const added = [];
+        const revived = [];
+        fresh.forEach((row) => {
+          const template = (state.recurring || []).find((r) => r.id === row.recurringId);
+          const useDay = template ? String(Math.min(28, Math.max(1, template.day || 1))).padStart(2, '0') : '01';
+          const id = ('r-' + row.recurringId + '-' + ym).slice(0, 80);
+          const buried = state.entries.find((e) => e.id === id && e.deleted);
+          if (buried) {
+            revived.push({ row: buried, snapshot: Object.assign({}, buried) });
             buried.deleted = false;
             buried.deletedAt = '';
             buried.undeletedAt = now;
@@ -4377,12 +4447,15 @@
     });
     $('#forms-print', root).addEventListener('click', () => {
       if (!saveForms()) return;
+      const backdrop = document.getElementById('modal-backdrop');
       document.body.classList.add('printing-forms');
+      if (backdrop) backdrop.classList.add('print-root');
       let cleared = false;
       const clearPrint = () => {
         if (cleared) return;
         cleared = true;
         document.body.classList.remove('printing-forms');
+        if (backdrop) backdrop.classList.remove('print-root');
         window.removeEventListener('afterprint', clearPrint);
       };
       window.addEventListener('afterprint', clearPrint);

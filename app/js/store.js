@@ -69,6 +69,8 @@
     const wrapped = /^\(.*\)$/.test(text);
     const negative = wrapped || text.startsWith('-') || text.endsWith('-') || text.startsWith('−');
     text = text.replace(/[()]/g, '').replace(/^[-−]/, '').replace(/[-−]$/, '');
+    // A leading '.' or ',' is a decimal point ('.005' -> 0.005).
+    if (text.startsWith('.') || text.startsWith(',')) text = '0' + text;
     const lastComma = text.lastIndexOf(',');
     const lastDot = text.lastIndexOf('.');
     if (lastComma >= 0 && lastDot >= 0) {
@@ -90,7 +92,10 @@
 
   function clampAmount(n) {
     if (!Number.isFinite(n)) return 0;
-    const rounded = Math.round(Math.abs(n) * 100) / 100;
+    const abs = Math.abs(n);
+    // Reject sub-agora amounts before rounding so 0.005–0.009 never become 0.01.
+    if (abs < 0.01) return 0;
+    const rounded = Math.round(abs * 100) / 100;
     if (rounded < 0.01) return 0;
     return Math.min(MAX_AMOUNT, rounded);
   }
@@ -488,14 +493,39 @@
     return rows;
   }
 
+  function isUnsafeKey(key) {
+    return key === '__proto__' || key === 'prototype' || key === 'constructor';
+  }
+
+  function sanitizeAnswerValue(value) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested = {};
+      Object.keys(value).forEach((child) => {
+        if (isUnsafeKey(child)) return;
+        nested[child] = value[child];
+      });
+      return nested;
+    }
+    return value;
+  }
+
+  function sanitizeAnswers(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      if (isUnsafeKey(key)) return;
+      out[key] = sanitizeAnswerValue(src[key]);
+    });
+    return out;
+  }
+
   function sanitizeSetup(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const answers = src.answers && typeof src.answers === 'object' ? src.answers : {};
     const confirmed = src.confirmed && typeof src.confirmed === 'object' ? src.confirmed : {};
     return {
       updatedAt: safeText(src.updatedAt, 40),
       generated: src.generated === true,
-      answers,
+      answers: sanitizeAnswers(src.answers),
       answersAt: src.answersAt && typeof src.answersAt === 'object' ? src.answersAt : {},
       confirmed,
       lastQuestionOn: safeText(src.lastQuestionOn, 12),
@@ -1312,9 +1342,13 @@
   function answerLeaves(answers) {
     const out = {};
     Object.keys(answers || {}).forEach((key) => {
+      if (isUnsafeKey(key)) return;
       const value = answers[key];
       if (value && typeof value === 'object' && !Array.isArray(value)) {
-        Object.keys(value).forEach((child) => { out[key + '.' + child] = value[child]; });
+        Object.keys(value).forEach((child) => {
+          if (isUnsafeKey(child)) return;
+          out[key + '.' + child] = value[child];
+        });
       } else out[key] = value;
     });
     return out;
@@ -1352,12 +1386,17 @@
     const out = {};
     Object.keys(leaves).forEach((path) => {
       const dot = path.indexOf('.');
-      if (dot < 0) out[path] = leaves[path];
-      else {
-        const parent = path.slice(0, dot);
-        out[parent] = out[parent] || {};
-        out[parent][path.slice(dot + 1)] = leaves[path];
+      if (dot < 0) {
+        if (!isUnsafeKey(path)) out[path] = leaves[path];
+        return;
       }
+      const parent = path.slice(0, dot);
+      const child = path.slice(dot + 1);
+      if (isUnsafeKey(parent) || isUnsafeKey(child)) return;
+      if (!Object.prototype.hasOwnProperty.call(out, parent) || !out[parent] || typeof out[parent] !== 'object') {
+        out[parent] = {};
+      }
+      out[parent][child] = leaves[path];
     });
     return out;
   }

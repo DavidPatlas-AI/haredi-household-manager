@@ -1664,36 +1664,57 @@ button,
 }
 
 @media print {
-  #modal-close,
-  body.printing-forms .app-shell > header,
-  body.printing-forms .bottom-nav,
-  body.printing-forms .fab,
-  body.printing-forms .toast,
-  body.printing-forms .modal header,
-  body.printing-forms .modal > header,
-  body.printing-forms #forms-save,
-  body.printing-forms #forms-print,
-  body.printing-forms .btn-row,
-  body.printing-forms .onboard {
+  body.printing-forms > :not(.print-root) {
     display: none !important;
   }
 
-  body.printing-forms .modal-backdrop {
-    position: static;
-    inset: auto;
-    background: transparent;
+  body.printing-forms .print-root,
+  body.printing-forms #modal-backdrop.print-root {
+    position: static !important;
+    inset: auto !important;
     display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+    transform: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    animation: none !important;
   }
 
   body.printing-forms .modal {
+    position: static !important;
     box-shadow: none;
     max-width: none;
     width: 100%;
+    max-height: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    transform: none !important;
+    animation: none !important;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  body.printing-forms #modal-body {
+    max-height: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    transform: none !important;
+  }
+
+  body.printing-forms .modal header,
+  body.printing-forms #modal-close,
+  body.printing-forms #forms-save,
+  body.printing-forms #forms-print,
+  body.printing-forms .btn-row,
+  body.printing-forms #modal-body > .muted {
+    display: none !important;
   }
 
   body.printing-forms .printable-form {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: auto;
+    page-break-inside: auto;
     border: 1px solid #000;
     margin-bottom: 16px;
   }

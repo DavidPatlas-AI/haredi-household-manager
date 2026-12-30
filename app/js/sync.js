@@ -370,7 +370,26 @@
         });
       } catch (e) { /* new household is already active */ }
     }
+    // Always pull the latest server rev after joining so a rejoin cannot
+    // report synced from a stale join blob.
+    await pullAndMerge();
     await syncNow({ force: true });
+    const pulled = await api({
+      op: 'pull',
+      householdId: session.householdId,
+      memberId: session.memberId,
+      token: session.token,
+    });
+    if (pulled.status === 200 && pulled.data && pulled.data.ok !== false && pulled.data.rev != null) {
+      if (Number(session.rev) < Number(pulled.data.rev)) {
+        await applyRemotePayload(pulled.data);
+      }
+    }
+    if (!(Number(session.rev) >= Number((pulled.data && pulled.data.rev) || 0)) || status !== 'synced') {
+      status = navigator.onLine ? 'error' : 'offline';
+      lastError = lastError || 'verify';
+      emit();
+    }
     return snapshot();
   }
 
@@ -497,6 +516,13 @@
       emit();
       return snapshot();
     }
+    if (syncing) {
+      const pending = syncWait || Promise.resolve();
+      if (!force) return pending.then(() => snapshot());
+      // A forced sync (join/rejoin) must run against the current session even if
+      // another sync was already in flight for a previous session.
+      try { await pending; } catch (e) { /* previous sync already recorded its error */ }
+    }
     if (syncing) return syncWait || snapshot();
     syncing = true;
     syncWait = runSync();
@@ -534,6 +560,33 @@
         return;
       }
       if (!verified || Number(session.rev) < confirmedRev || missingPendingIds(currentState()).length) {
+        throw new Error('verify');
+      }
+      const latest = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (latest.data && latest.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+        throw new Error('revoked');
+      }
+      if (latest.status !== 200 || !latest.data || latest.data.ok === false) {
+        throw new Error((latest.data && latest.data.error) || 'pull');
+      }
+      if (Number(latest.data.epoch) !== Number(session.epoch)) {
+        status = 'rekey';
+        lastError = 'rekey';
+        emit();
+        throw new Error('rekey');
+      }
+      if (Number(session.rev) < Number(latest.data.rev)) {
+        await applyRemotePayload(latest.data);
+      }
+      if (Number(session.rev) < Number(latest.data.rev) || missingPendingIds(currentState()).length) {
         throw new Error('verify');
       }
       clearPendingConfirmed(currentState());
