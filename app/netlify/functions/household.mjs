@@ -211,6 +211,13 @@ export default async (req, context) => {
           }));
           continue;
         }
+        console.log(JSON.stringify({
+          household: householdId,
+          op: 'push',
+          event: 'accepted',
+          baseRev: Number(body.baseRev),
+          rev: nextRev,
+        }));
         return json(200, { ok: true, epoch: row.epoch, rev: nextRev });
       }
 
