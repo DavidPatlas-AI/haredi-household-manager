@@ -43,15 +43,28 @@ function validHash(value) {
   return HASH_RE.test(String(value || ''));
 }
 
-async function readHousehold(id) {
-  const row = await households().get(id, { type: 'json', consistency: 'strong' });
-  return row || null;
+function validCipherBlob(blob) {
+  if (!blob || blob.length > MAX_BLOB) return false;
+  const parts = String(blob).split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  const b64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  return b64.test(parts[1]) && b64.test(parts[2]) && parts[1].length >= 16 && parts[2].length >= 16;
 }
 
-async function writeHousehold(id, row, onlyIfNew) {
-  const opts = onlyIfNew ? { onlyIfNew: true } : undefined;
-  const result = await households().setJSON(id, row, opts);
-  return result;
+async function readHousehold(id) {
+  const entry = await households().getWithMetadata(id, { type: 'json', consistency: 'strong' });
+  if (!entry || entry.data == null) return null;
+  return { row: entry.data, etag: entry.etag };
+}
+
+async function writeHousehold(id, row, condition) {
+  const result = await households().setJSON(id, row, condition);
+  return !(result && result.modified === false);
+}
+
+async function saveIfMatch(id, row, etag) {
+  if (!etag) return writeHousehold(id, row);
+  return writeHousehold(id, row, { onlyIfMatch: etag });
 }
 
 function memberOf(row, memberId, token) {
@@ -82,7 +95,7 @@ export default async (req) => {
         return json(400, { error: 'create' });
       }
       const blob = String(body.blob || '');
-      if (!blob || blob.length > MAX_BLOB) return json(400, { error: 'blob' });
+      if (!validCipherBlob(blob)) return json(400, { error: 'blob' });
       const row = {
         householdId,
         inviteHash: body.inviteHash,
@@ -93,101 +106,115 @@ export default async (req) => {
         blob,
         updatedAt: new Date().toISOString(),
       };
-      const written = await writeHousehold(householdId, row, true);
-      if (written && written.modified === false) return json(200, { ok: false, error: 'exists' });
+      const written = await writeHousehold(householdId, row, { onlyIfNew: true });
+      if (!written) return json(200, { ok: false, error: 'exists' });
       return json(200, { ok: true, epoch: 1, rev: 1 });
     }
 
-    const row = await readHousehold(householdId);
-    if (!row) return json(200, { ok: false, error: 'missing' });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const loaded = await readHousehold(householdId);
+      if (!loaded) return json(200, { ok: false, error: 'missing' });
+      const row = loaded.row;
 
-    if (op === 'invite') {
-      if (!validHash(body.inviteHash) || !safeEqual(row.inviteHash, body.inviteHash)) {
-        return json(200, { ok: false, error: 'invite' });
+      if (op === 'invite') {
+        if (!validHash(body.inviteHash) || !safeEqual(row.inviteHash, body.inviteHash)) {
+          return json(200, { ok: false, error: 'invite' });
+        }
+        return json(200, { ok: true, epoch: row.epoch, memberCount: (row.members || []).length });
       }
-      return json(200, { ok: true, epoch: row.epoch, memberCount: (row.members || []).length });
-    }
 
-    if (op === 'join') {
-      if (!validHash(body.inviteHash) || !safeEqual(row.inviteHash, body.inviteHash)) {
-        return json(200, { ok: false, error: 'invite' });
+      if (op === 'join') {
+        if (!validHash(body.inviteHash) || !safeEqual(row.inviteHash, body.inviteHash)) {
+          return json(200, { ok: false, error: 'invite' });
+        }
+        if (!validId(body.memberId) || !body.token) return json(400, { error: 'join' });
+        const members = row.members || [];
+        if (members.length >= 12 && !members.some((m) => m.id === body.memberId)) {
+          return json(200, { ok: false, error: 'full' });
+        }
+        if (!members.some((m) => m.id === body.memberId)) {
+          members.push({ id: body.memberId, tokenHash: sha256(body.token), joinedAt: new Date().toISOString() });
+          row.members = members;
+          row.rev = Number(row.rev || 0) + 1;
+          row.updatedAt = new Date().toISOString();
+          if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        }
+        return json(200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
       }
-      if (!validId(body.memberId) || !body.token) return json(400, { error: 'join' });
-      const members = row.members || [];
-      if (members.length >= 12) return json(200, { ok: false, error: 'full' });
-      if (!members.some((m) => m.id === body.memberId)) {
-        members.push({ id: body.memberId, tokenHash: sha256(body.token), joinedAt: new Date().toISOString() });
-        row.members = members;
+
+      const member = memberOf(row, String(body.memberId || ''), String(body.token || ''));
+      if (!member) return json(200, { ok: false, error: 'auth' });
+
+      if (op === 'pull') {
+        return json(200, {
+          ok: true,
+          epoch: row.epoch,
+          rev: row.rev,
+          blob: row.blob,
+          creatorId: row.creatorId,
+          memberIds: (row.members || []).map((m) => m.id),
+        });
+      }
+
+      if (op === 'push') {
+        const blob = String(body.blob || '');
+        if (!validCipherBlob(blob)) return json(400, { error: 'blob' });
+        if (Number(body.epoch) !== Number(row.epoch)) {
+          return json(200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: (row.members || []).map((m) => m.id) });
+        }
+        if (Number(body.baseRev) !== Number(row.rev)) {
+          return json(200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: (row.members || []).map((m) => m.id) });
+        }
+        row.blob = blob;
+        row.rev = Number(row.rev || 0) + 1;
         row.updatedAt = new Date().toISOString();
-        await writeHousehold(householdId, row, false);
+        if (!(await saveIfMatch(householdId, row, loaded.etag))) {
+          const latest = await readHousehold(householdId);
+          if (!latest) return json(200, { ok: false, error: 'missing' });
+          return json(200, { ok: false, error: 'conflict', epoch: latest.row.epoch, rev: latest.row.rev, blob: latest.row.blob, memberIds: (latest.row.members || []).map((m) => m.id) });
+        }
+        return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
       }
-      return json(200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
-    }
 
-    const member = memberOf(row, String(body.memberId || ''), String(body.token || ''));
-    if (!member) return json(200, { ok: false, error: 'auth' });
-
-    if (op === 'pull') {
-      return json(200, {
-        ok: true,
-        epoch: row.epoch,
-        rev: row.rev,
-        blob: row.blob,
-        creatorId: row.creatorId,
-        memberIds: (row.members || []).map((m) => m.id),
-      });
-    }
-
-    if (op === 'push') {
-      const blob = String(body.blob || '');
-      if (!blob || blob.length > MAX_BLOB) return json(400, { error: 'blob' });
-      if (Number(body.epoch) !== Number(row.epoch)) {
-        return json(200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob });
+      if (op === 'rotate') {
+        if (member.id !== row.creatorId) return json(200, { ok: false, error: 'creator' });
+        if (!validHash(body.inviteHash)) return json(400, { error: 'invite' });
+        const blob = String(body.blob || '');
+        if (!validCipherBlob(blob)) return json(400, { error: 'blob' });
+        row.inviteHash = body.inviteHash;
+        row.epoch = Number(row.epoch || 1) + 1;
+        row.rev = Number(row.rev || 0) + 1;
+        row.blob = blob;
+        row.members = [member];
+        row.updatedAt = new Date().toISOString();
+        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
       }
-      if (Number(body.baseRev) !== Number(row.rev)) {
-        return json(200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob });
+
+      if (op === 'revoke') {
+        if (member.id !== row.creatorId) return json(200, { ok: false, error: 'creator' });
+        const revokeId = String(body.revokeId || '');
+        if (!validId(revokeId) || revokeId === row.creatorId) return json(400, { error: 'revoke' });
+        row.members = (row.members || []).filter((m) => m.id !== revokeId);
+        row.rev = Number(row.rev || 0) + 1;
+        row.updatedAt = new Date().toISOString();
+        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        return json(200, { ok: true, memberIds: row.members.map((m) => m.id) });
       }
-      row.blob = blob;
-      row.rev = Number(row.rev || 0) + 1;
-      row.updatedAt = new Date().toISOString();
-      await writeHousehold(householdId, row, false);
-      return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
+
+      if (op === 'leave') {
+        if (member.id === row.creatorId) return json(200, { ok: false, error: 'creator-leave' });
+        row.members = (row.members || []).filter((m) => m.id !== member.id);
+        row.rev = Number(row.rev || 0) + 1;
+        row.updatedAt = new Date().toISOString();
+        if (!(await saveIfMatch(householdId, row, loaded.etag))) continue;
+        return json(200, { ok: true });
+      }
+
+      return json(400, { error: 'op' });
     }
 
-    if (op === 'rotate') {
-      if (member.id !== row.creatorId) return json(200, { ok: false, error: 'creator' });
-      if (!validHash(body.inviteHash)) return json(400, { error: 'invite' });
-      const blob = String(body.blob || '');
-      if (!blob || blob.length > MAX_BLOB) return json(400, { error: 'blob' });
-      row.inviteHash = body.inviteHash;
-      row.epoch = Number(row.epoch || 1) + 1;
-      row.rev = Number(row.rev || 0) + 1;
-      row.blob = blob;
-      row.members = [member];
-      row.updatedAt = new Date().toISOString();
-      await writeHousehold(householdId, row, false);
-      return json(200, { ok: true, epoch: row.epoch, rev: row.rev });
-    }
-
-    if (op === 'revoke') {
-      if (member.id !== row.creatorId) return json(200, { ok: false, error: 'creator' });
-      const revokeId = String(body.revokeId || '');
-      if (!validId(revokeId) || revokeId === row.creatorId) return json(400, { error: 'revoke' });
-      row.members = (row.members || []).filter((m) => m.id !== revokeId);
-      row.updatedAt = new Date().toISOString();
-      await writeHousehold(householdId, row, false);
-      return json(200, { ok: true, memberIds: row.members.map((m) => m.id) });
-    }
-
-    if (op === 'leave') {
-      if (member.id === row.creatorId) return json(400, { error: 'creator-leave' });
-      row.members = (row.members || []).filter((m) => m.id !== member.id);
-      row.updatedAt = new Date().toISOString();
-      await writeHousehold(householdId, row, false);
-      return json(200, { ok: true });
-    }
-
-    return json(400, { error: 'op' });
+    return json(200, { ok: false, error: 'conflict' });
   } catch (e) {
     return json(500, { error: 'server' });
   }

@@ -45,6 +45,15 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function validCipherBlob(blob) {
+  const text = String(blob || '');
+  if (!text || text.length > 1500000) return false;
+  const parts = text.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  const b64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  return b64.test(parts[1]) && b64.test(parts[2]) && parts[1].length >= 16 && parts[2].length >= 16;
+}
+
 function memberOf(row, memberId, token) {
   const tokenHash = sha256(token || '');
   return (row.members || []).find((m) => m.id === memberId && safeEqual(m.tokenHash, tokenHash)) || null;
@@ -59,6 +68,7 @@ async function handleApi(req, res) {
   if (!/^[a-f0-9]{32}$/.test(householdId)) return send(res, 400, { error: 'household' });
 
   if (op === 'create') {
+    if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
     if (households.has(householdId)) return send(res, 200, { ok: false, error: 'exists' });
     const row = {
       householdId,
@@ -86,6 +96,7 @@ async function handleApi(req, res) {
     if (!safeEqual(row.inviteHash, body.inviteHash)) return send(res, 200, { ok: false, error: 'invite' });
     if (!row.members.some((m) => m.id === body.memberId)) {
       row.members.push({ id: body.memberId, tokenHash: sha256(body.token), joinedAt: new Date().toISOString() });
+      row.rev = Number(row.rev || 0) + 1;
     }
     return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
   }
@@ -105,11 +116,12 @@ async function handleApi(req, res) {
   }
 
   if (op === 'push') {
+    if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
     if (Number(body.epoch) !== Number(row.epoch)) {
-      return send(res, 200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob });
+      return send(res, 200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: row.members.map((m) => m.id) });
     }
     if (Number(body.baseRev) !== Number(row.rev)) {
-      return send(res, 200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob });
+      return send(res, 200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: row.members.map((m) => m.id) });
     }
     row.blob = String(body.blob || '');
     row.rev += 1;
@@ -118,6 +130,7 @@ async function handleApi(req, res) {
   }
 
   if (op === 'rotate') {
+    if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
     if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
     row.inviteHash = body.inviteHash;
     row.epoch += 1;
@@ -130,12 +143,14 @@ async function handleApi(req, res) {
   if (op === 'revoke') {
     if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
     row.members = row.members.filter((m) => m.id !== body.revokeId);
+    row.rev = Number(row.rev || 0) + 1;
     return send(res, 200, { ok: true, memberIds: row.members.map((m) => m.id) });
   }
 
   if (op === 'leave') {
     if (member.id === row.creatorId) return send(res, 400, { error: 'creator-leave' });
     row.members = row.members.filter((m) => m.id !== member.id);
+    row.rev = Number(row.rev || 0) + 1;
     return send(res, 200, { ok: true });
   }
 

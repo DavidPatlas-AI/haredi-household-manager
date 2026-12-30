@@ -306,6 +306,14 @@
     }
     const remote = await decryptState(session.key, res.data.blob);
     const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
+    const allowed = Array.isArray(res.data.memberIds) ? new Set(res.data.memberIds) : null;
+    if (allowed) {
+      const now = new Date().toISOString();
+      merged.members = (merged.members || []).map((member) => {
+        if (allowed.has(member.id) || member.deleted) return member;
+        return Object.assign({}, member, { deleted: true, updatedAt: now });
+      });
+    }
     applyMerged(merged);
     session.rev = res.data.rev;
     session.creator = res.data.creatorId === session.memberId;
@@ -344,9 +352,18 @@
     try {
       let rev = await pullAndMerge();
       let pushed = await pushMerged(rev);
-      if (pushed.data && pushed.data.ok === false && pushed.data.blob) {
+      for (let attempt = 0; attempt < 3 && pushed.data && pushed.data.ok === false && pushed.data.blob; attempt++) {
         const remote = await decryptState(session.key, pushed.data.blob);
-        applyMerged(window.BudgetStore.mergeHousehold(currentState(), remote));
+        const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
+        const allowed = Array.isArray(pushed.data.memberIds) ? new Set(pushed.data.memberIds) : null;
+        if (allowed) {
+          const now = new Date().toISOString();
+          merged.members = (merged.members || []).map((member) => {
+            if (allowed.has(member.id) || member.deleted) return member;
+            return Object.assign({}, member, { deleted: true, updatedAt: now });
+          });
+        }
+        applyMerged(merged);
         rev = pushed.data.rev;
         pushed = await pushMerged(rev);
       }
@@ -376,16 +393,15 @@
 
   async function leaveHousehold() {
     if (!session) return;
-    if (!session.creator) {
-      try {
-        await api({
-          op: 'leave',
-          householdId: session.householdId,
-          memberId: session.memberId,
-          token: session.token,
-        });
-      } catch (e) { /* local leave still proceeds */ }
-    }
+    if (session.creator) throw new Error('creator');
+    try {
+      await api({
+        op: 'leave',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+    } catch (e) { /* local leave still proceeds */ }
     session = null;
     saveSession();
     status = 'solo';
@@ -439,8 +455,15 @@
     });
     if (res.status !== 200 || res.data.ok === false) throw new Error(res.data.error || 'revoke');
     const state = currentState();
-    state.members = (state.members || []).filter((m) => m.id !== memberId);
-    state.settingsUpdatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    state.members = state.members || [];
+    const row = state.members.find((m) => m.id === memberId);
+    if (row) {
+      row.deleted = true;
+      row.updatedAt = now;
+    } else {
+      state.members.push({ id: memberId, name: '', role: 'other', updatedAt: now, deleted: true });
+    }
     window.BudgetStore.save(state);
     await syncNow();
     return snapshot();
@@ -485,8 +508,10 @@
     start,
     stampEntry(entry) {
       if (!session || !entry) return entry;
-      entry.memberId = session.memberId;
-      entry.memberName = session.memberName;
+      if (!entry.memberId) {
+        entry.memberId = session.memberId;
+        entry.memberName = session.memberName;
+      }
       entry.updatedAt = new Date().toISOString();
       return entry;
     },

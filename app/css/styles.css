@@ -105,7 +105,8 @@ a {
   color: var(--brand-deep);
   margin: 0;
   letter-spacing: -0.02em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   animation: rise-in 0.55s ease both;
 }
 
@@ -353,6 +354,12 @@ a {
   color: var(--ink-soft);
   font-size: 0.85rem;
   margin-top: 2px;
+}
+
+.entry-item .added-by {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .money,
@@ -657,7 +664,8 @@ a {
 .toast {
   position: fixed;
   inset-inline: 16px;
-  bottom: calc(var(--nav-h) + 90px);
+  top: calc(78px + env(safe-area-inset-top, 0px));
+  bottom: auto;
   width: max-content;
   max-width: calc(100% - 32px);
   margin-inline: auto;
@@ -670,7 +678,7 @@ a {
   z-index: 90;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(8px);
+  transform: translateY(-8px);
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 

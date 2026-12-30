@@ -8,6 +8,7 @@
   let entryDraft = blankDraft();
   let charts = { cat: null, mom: null };
   let morePanel = null;
+  let pendingInviteHref = '';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -50,9 +51,22 @@
   }
 
   function persist(opts) {
-    if (opts && opts.settings) state.settingsUpdatedAt = new Date().toISOString();
+    if (opts && opts.settings) {
+      const now = new Date().toISOString();
+      state.settingsUpdatedAt = now;
+      const field = opts.settings === true ? '' : String(opts.settings);
+      if (field === 'limits') state.limitsUpdatedAt = now;
+      if (field === 'funds') state.fundsUpdatedAt = now;
+      if (field === 'mortgage') state.mortgageUpdatedAt = now;
+      if (field === 'maaser') state.maaserUpdatedAt = now;
+      if (field === 'pocket') state.pocketUpdatedAt = now;
+    }
     Store.save(state);
     if (window.HouseholdSync) window.HouseholdSync.schedule();
+  }
+
+  function liveMembers() {
+    return Store.liveMembers ? Store.liveMembers(state) : (state.members || []).filter((m) => m && !m.deleted);
   }
 
   function liveList() {
@@ -185,6 +199,19 @@
     return t('roleOther');
   }
 
+  function formatSyncTime(iso) {
+    const date = new Date(iso);
+    if (!iso || Number.isNaN(date.getTime())) return t('syncNever');
+    return new Intl.DateTimeFormat(state.lang === 'ru' ? 'ru-RU' : 'he-IL', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  }
+
   function paintSyncStatus() {
     const box = $('#sync-status');
     if (!box || !window.HouseholdSync) return;
@@ -195,9 +222,9 @@
       return;
     }
     box.classList.remove('hidden');
-    const when = snap.lastSyncAt ? new Date(snap.lastSyncAt).toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'he-IL') : t('syncNever');
+    const when = snap.lastSyncAt ? formatSyncTime(snap.lastSyncAt) : t('syncNever');
     const label = t(`sync_${snap.status}`) || snap.status;
-    box.textContent = `${label} · ${t('syncLast')}: ${when}`;
+    box.innerHTML = `${escapeHtml(label)} · ${escapeHtml(t('syncLast'))}: <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
   }
 
   function classLabel(id) {
@@ -277,11 +304,12 @@
   function entryCard(e) {
     const typeClass = e.type === 'income' ? 'income' : 'expense';
     const classBit = e.type === 'expense' && e.classification ? ` · ${classLabel(e.classification)}` : '';
-    const byBit = e.memberName ? ` · ${t('addedBy')} ${e.memberName}` : '';
+    const byBit = e.memberName ? `<div class="sub added-by">${escapeHtml(t('addedBy'))} ${escapeHtml(e.memberName)}</div>` : '';
     return `<article class="entry-item" data-id="${escapeHtml(e.id)}">
       <div class="meta">
         <div class="title">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
-        <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}${escapeHtml(classBit)}${escapeHtml(byBit)}</div>
+        <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}${escapeHtml(classBit)}</div>
+        ${byBit}
       </div>
       <div class="amt ${typeClass}">${signedMoney(e.type, e.amount)}</div>
       <div class="entry-actions">
@@ -327,7 +355,7 @@
     const memberSel = $('#history-member');
     if (memberSel) {
       const selectedMember = memberSel.value || '';
-      const members = state.members || [];
+      const members = liveMembers();
       memberSel.innerHTML = `<option value="">${t('allMembers')}</option>` + members.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name || roleLabel(m.role))}</option>`).join('');
       memberSel.value = selectedMember;
       memberSel.classList.toggle('hidden', !members.length);
@@ -364,7 +392,7 @@
     const reportSel = $('#report-member');
     if (reportSel) {
       const selected = reportSel.value || '';
-      const members = state.members || [];
+      const members = liveMembers();
       reportSel.innerHTML = `<option value="">${t('allMembers')}</option>` + members.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name || roleLabel(m.role))}</option>`).join('');
       reportSel.value = selected;
       reportSel.classList.toggle('hidden', !members.length);
@@ -441,7 +469,7 @@
 
     const classBox = $('#class-report');
     if (classBox) {
-      const summary = Store.classificationSummary(state, ym);
+      const summary = Store.classificationSummary(state, ym, reportMember);
       const rows = [
         ['mitzvah', t('classMitzvah')],
         ['essential', t('classEssential')],
@@ -593,7 +621,7 @@
     root.querySelectorAll('[data-rate]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.maaserRate = Number(btn.dataset.rate);
-        persist({ settings: true });
+        persist({ settings: 'maaser' });
         openMorePanel('maaser');
       });
     });
@@ -642,7 +670,7 @@
         row.year = year;
         row.updatedAt = new Date().toISOString();
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('holidays');
     });
@@ -694,7 +722,7 @@
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('gemach');
     });
@@ -712,7 +740,7 @@
         g.repayments = g.repayments || [];
         g.repayments.push({ id: Store.uid(), amount, date: todayISO() });
         g.updatedAt = new Date().toISOString();
-        persist({ settings: true });
+        persist();
         toast(t('saved'));
         openMorePanel('gemach');
       });
@@ -722,7 +750,7 @@
           g.deleted = true;
           g.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         toast(t('deleted'));
         openMorePanel('gemach');
       });
@@ -764,7 +792,7 @@
         saved: Number(fd.get('saved') || 0),
         updatedAt: new Date().toISOString(),
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('goals');
     });
@@ -774,7 +802,7 @@
         const g = state.goals.find((x) => x.id === id);
         g.saved = Number($('[data-goal-saved]', card).value) || 0;
         g.updatedAt = new Date().toISOString();
-        persist({ settings: true });
+        persist();
         toast(t('saved'));
         openMorePanel('goals');
       });
@@ -784,7 +812,7 @@
           g.deleted = true;
           g.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         toast(t('deleted'));
         openMorePanel('goals');
       });
@@ -815,7 +843,7 @@
         if (!v) delete state.limits[input.dataset.limit];
         else state.limits[input.dataset.limit] = v;
       });
-      persist({ settings: true });
+      persist({ settings: 'limits' });
       toast(t('saved'));
       openMorePanel('limits');
     });
@@ -898,7 +926,7 @@
         yearlyMonthly: Math.max(0, Number(fd.get('yearlyMonthly')) || 0),
         multiYearMonthly: Math.max(0, Number(fd.get('multiYearMonthly')) || 0),
       };
-      persist({ settings: true });
+      persist({ settings: 'funds' });
       toast(t('saved'));
       openMorePanel('funds');
     });
@@ -955,7 +983,7 @@
         frequency: fd.get('frequency') === 'yearly' ? 'yearly' : 'monthly',
         updatedAt: new Date().toISOString(),
       };
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('plans');
     });
@@ -965,7 +993,7 @@
         if (state.plans && state.plans[id]) {
           state.plans[id] = { amount: 0, frequency: state.plans[id].frequency, deleted: true, updatedAt: new Date().toISOString() };
         }
-        persist({ settings: true });
+        persist();
         openMorePanel('plans');
       });
     });
@@ -1066,7 +1094,7 @@
     if (saveMortgage) {
       saveMortgage.addEventListener('click', () => {
         state.mortgageBalance = Math.max(0, Number($('#mortgage-balance', root).value) || 0);
-        persist({ settings: true });
+        persist({ settings: 'mortgage' });
         toast(t('saved'));
         openMorePanel('debts');
       });
@@ -1093,7 +1121,7 @@
         note: String(fd.get('note') || ''),
         dueDate: '',
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('debts');
     });
@@ -1111,7 +1139,7 @@
         note: '',
         updatedAt: new Date().toISOString(),
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('debts');
     });
@@ -1127,7 +1155,7 @@
         note: '',
         updatedAt: new Date().toISOString(),
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('debts');
     });
@@ -1139,7 +1167,7 @@
           row.deleted = true;
           row.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         openMorePanel('debts');
       });
     });
@@ -1151,7 +1179,7 @@
           row.deleted = true;
           row.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         openMorePanel('debts');
       });
     });
@@ -1163,7 +1191,7 @@
           row.deleted = true;
           row.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         openMorePanel('debts');
       });
     });
@@ -1181,7 +1209,7 @@
         note: String(fd.get('note') || ''),
         updatedAt: new Date().toISOString(),
       });
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('recurring');
     });
@@ -1193,7 +1221,7 @@
           row.deleted = true;
           row.updatedAt = new Date().toISOString();
         }
-        persist({ settings: true });
+        persist();
         toast(t('deleted'));
         openMorePanel('recurring');
       });
@@ -1209,8 +1237,8 @@
           (e) => !e.deleted && e.recurringId === r.id && Store.monthKey(e.date) === ym
         );
         if (exists) return;
-        state.entries.push({
-          id: Store.uid(),
+        const row = {
+          id: `r-${r.id}-${ym}`.slice(0, 80),
           type: 'expense',
           categoryId: r.categoryId,
           amount: Number(r.amount),
@@ -1218,7 +1246,10 @@
           note: r.note || t('recurringTitle'),
           recurringId: r.id,
           createdAt: new Date().toISOString(),
-        });
+          updatedAt: new Date().toISOString(),
+        };
+        if (window.HouseholdSync) window.HouseholdSync.stampEntry(row);
+        state.entries.push(row);
         added++;
       });
       persist();
@@ -1258,7 +1289,8 @@
       try {
         const text = await file.text();
         const next = Store.parseBackup(text);
-        if (!confirm(t('confirmRestore'))) return;
+        const household = window.HouseholdSync && window.HouseholdSync.snapshot().mode === 'household';
+        if (!confirm(household ? t('confirmRestoreHousehold') : t('confirmRestore'))) return;
         applyRestoredState(next);
         toast(t('restoreOk'));
         closeModal();
@@ -1292,16 +1324,22 @@
           toast(t('restoreOk'));
         } else {
           const split = Store.splitDuplicateEntries(state.entries, result.entries);
-          if (!split.fresh.length && split.duplicates.length) {
+          const upgrades = split.upgrades || [];
+          if (!split.fresh.length && !upgrades.length && split.duplicates.length) {
             toast(t('importNoneNew'));
             return;
           }
           if (split.duplicates.length) {
             if (!confirm(t('importDupes'))) return;
-            state.entries.push(...split.fresh);
-          } else {
-            state.entries.push(...split.fresh);
           }
+          upgrades.forEach((item) => {
+            const row = state.entries.find((entry) => entry.id === item.id);
+            if (row && !row.classification) {
+              row.classification = item.classification;
+              row.updatedAt = new Date().toISOString();
+            }
+          });
+          state.entries.push(...split.fresh);
           persist();
           toast(t('importOk'));
           setView(currentView);
@@ -1471,6 +1509,12 @@
       }
       if (editId) {
         const e = state.entries.find((x) => x.id === editId);
+        if (!e || e.deleted) {
+          toast(t('entryGone'));
+          closeModal();
+          setView(currentView);
+          return;
+        }
         Object.assign(e, {
           type: entryDraft.type,
           amount,
@@ -1517,8 +1561,10 @@
   }
 
   function applyRestoredState(next) {
+    const household = window.HouseholdSync && window.HouseholdSync.snapshot().mode === 'household';
+    const restored = household && Store.prepareHouseholdRestore ? Store.prepareHouseholdRestore(state, next) : next;
     Object.keys(state).forEach((k) => delete state[k]);
-    Object.assign(state, next);
+    Object.assign(state, restored);
     window.AppState = state;
     persist();
     applyDir();
@@ -1586,18 +1632,20 @@
 
   function renderHousehold() {
     const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : { mode: 'solo' };
-    if (snap.mode !== 'household') {
+    const needsInvite = snap.status === 'revoked' || snap.status === 'rekey';
+    if (snap.mode !== 'household' || needsInvite) {
       return `
-        <p class="muted">${t('householdIntro')}</p>
-        <form id="household-create" class="stack">
+        <p class="muted">${needsInvite ? t('rejoinExplain') : t('householdIntro')}</p>
+        ${needsInvite ? `<button type="button" class="btn primary block" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
+        ${needsInvite ? '' : `<form id="household-create" class="stack">
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleHusband'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
             <select name="role"><option value="husband">${t('roleHusband')}</option><option value="wife">${t('roleWife')}</option><option value="other">${t('roleOther')}</option></select></div>
           <div class="field"><label>${t('optionalPassphrase')}</label><input name="passphrase" type="password" autocomplete="new-password" /></div>
           <button class="btn primary block" type="submit">${t('createHousehold')}</button>
-        </form>
+        </form>`}
         <form id="household-join" class="stack" style="margin-top:16px">
-          <div class="field"><label>${t('inviteLink')}</label><input name="invite" required /></div>
+          <div class="field"><label>${t('inviteLink')}</label><input name="invite" required dir="ltr" autocomplete="off" /></div>
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleWife'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
             <select name="role"><option value="wife">${t('roleWife')}</option><option value="husband">${t('roleHusband')}</option><option value="other">${t('roleOther')}</option></select></div>
@@ -1606,7 +1654,7 @@
         </form>`;
     }
     const invite = window.HouseholdSync.currentInvite();
-    const members = (state.members || []).map((m) => `
+    const members = liveMembers().map((m) => `
       <div class="row-between">
         <span>${escapeHtml(m.name || roleLabel(m.role))} · ${escapeHtml(roleLabel(m.role))}</span>
         ${snap.creator && m.id !== snap.memberId ? `<button type="button" class="btn danger" data-revoke="${escapeHtml(m.id)}">${t('revokeMember')}</button>` : ''}
@@ -1616,12 +1664,12 @@
       <div class="kv"><span>${t('memberName')}</span><strong>${escapeHtml(snap.memberName)}</strong></div>
       <label class="legacy-toggle"><input type="checkbox" id="pocket-toggle" ${state.pocketMoney ? 'checked' : ''} /> ${t('pocketMoney')}</label>
       <div class="stack">${members}</div>
-      <div class="field"><label>${t('inviteLink')}</label><input id="invite-link" readonly value="${escapeHtml(invite)}" /></div>
+      <div class="field"><label>${t('inviteLink')}</label><input id="invite-link" readonly dir="ltr" value="${escapeHtml(invite)}" /></div>
       <img id="invite-qr" alt="${escapeHtml(t('inviteQr'))}" width="180" height="180" />
       <button type="button" class="btn block" id="copy-invite">${t('copyInvite')}</button>
       <button type="button" class="btn block" id="sync-now">${t('syncNow')}</button>
       ${snap.creator ? `<button type="button" class="btn block" id="rotate-key">${t('rotateKey')}</button>` : ''}
-      <button type="button" class="btn danger block" id="leave-household">${t('leaveHousehold')}</button>`;
+      ${snap.creator ? `<p class="muted">${t('creatorStays')}</p>` : `<button type="button" class="btn danger block" id="leave-household">${t('leaveHousehold')}</button>`}`;
   }
 
   function paintInviteQr(url) {
@@ -1649,12 +1697,24 @@
             role: fd.get('role'),
             passphrase: fd.get('passphrase'),
           });
-          persist({ settings: true });
+          persist();
           toast(t('saved'));
           openMorePanel('household');
         } catch (e) {
           toast(t('syncFailed'));
         }
+      });
+    }
+    const rejoin = $('#rejoin-invite', root);
+    if (rejoin) {
+      rejoin.addEventListener('click', () => {
+        const invite = window.HouseholdSync.parseInvite(location.hash);
+        if (invite) {
+          handleInviteLink();
+          return;
+        }
+        const input = $('#household-join input[name="invite"]', root);
+        if (input) input.focus();
       });
     }
     const join = $('#household-join', root);
@@ -1664,12 +1724,17 @@
         const fd = new FormData(join);
         const invite = window.HouseholdSync.parseInvite(String(fd.get('invite') || '').includes('#') ? String(fd.get('invite')).slice(String(fd.get('invite')).indexOf('#')) : `#join=${fd.get('invite')}`);
         try {
+          const snap = window.HouseholdSync.snapshot();
+          if (snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey')) {
+            await window.HouseholdSync.leaveHousehold();
+          }
           await window.HouseholdSync.joinHousehold({
             invite,
             name: fd.get('name'),
             role: fd.get('role'),
             passphrase: fd.get('passphrase'),
           });
+          pendingInviteHref = '';
           toast(t('saved'));
           setView(currentView);
           openMorePanel('household');
@@ -1681,8 +1746,10 @@
     const line = $('#household-sync-line', root);
     if (line && window.HouseholdSync) {
       const snap = window.HouseholdSync.snapshot();
-      line.textContent = `${t(`sync_${snap.status}`) || snap.status} · ${snap.lastSyncAt || t('syncNever')}`;
+      const when = snap.lastSyncAt ? formatSyncTime(snap.lastSyncAt) : t('syncNever');
+      line.innerHTML = `${escapeHtml(t(`sync_${snap.status}`) || snap.status)} · ${escapeHtml(t('syncLast'))}: <bdi dir="ltr">${escapeHtml(when)}</bdi>`;
     }
+    fillPendingInvite();
     paintInviteQr(window.HouseholdSync && window.HouseholdSync.currentInvite());
     const copy = $('#copy-invite', root);
     if (copy) copy.addEventListener('click', async () => {
@@ -1701,9 +1768,13 @@
     });
     const leave = $('#leave-household', root);
     if (leave) leave.addEventListener('click', async () => {
-      await window.HouseholdSync.leaveHousehold();
-      toast(t('saved'));
-      openMorePanel('household');
+      try {
+        await window.HouseholdSync.leaveHousehold();
+        toast(t('saved'));
+        openMorePanel('household');
+      } catch (e) {
+        toast(e && e.message === 'creator' ? t('creatorStays') : t('syncFailed'));
+      }
     });
     root.querySelectorAll('[data-revoke]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1717,7 +1788,7 @@
     const pocket = $('#pocket-toggle', root);
     if (pocket) pocket.addEventListener('change', () => {
       state.pocketMoney = pocket.checked;
-      persist({ settings: true });
+      persist({ settings: 'pocket' });
     });
   }
 
@@ -1750,10 +1821,50 @@
         updatedAt: new Date().toISOString(),
         by: snap.memberName || '',
       };
-      persist({ settings: true });
+      persist();
       toast(t('saved'));
       openMorePanel('checkin');
     });
+  }
+
+  async function handleInviteLink() {
+    if (!window.HouseholdSync) return;
+    const invite = window.HouseholdSync.parseInvite(location.hash);
+    if (!invite) return;
+    const snap = window.HouseholdSync.snapshot();
+    const blocked = snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey');
+    if (blocked && !invite.passphrase) {
+      try {
+        await window.HouseholdSync.leaveHousehold();
+        await window.HouseholdSync.joinHousehold({
+          invite,
+          name: snap.memberName || t('roleWife'),
+          role: snap.role || 'wife',
+        });
+        pendingInviteHref = '';
+        if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+        toast(t('saved'));
+        setView('more');
+        openMorePanel('household');
+      } catch (e) {
+        setView('more');
+        openMorePanel('household');
+        const input = $('#household-join input[name="invite"]');
+        if (input) input.value = location.href;
+        toast(t('syncFailed'));
+      }
+      return;
+    }
+    pendingInviteHref = location.href;
+    setView('more');
+    openMorePanel('household');
+    fillPendingInvite();
+  }
+
+  function fillPendingInvite() {
+    if (!pendingInviteHref) return;
+    const input = $('#household-join input[name="invite"]');
+    if (input) input.value = pendingInviteHref;
   }
 
   function init() {
@@ -1767,13 +1878,8 @@
         if (currentView === 'history') renderHistory();
       });
       window.HouseholdSync.start();
-      const invite = window.HouseholdSync.parseInvite(location.hash);
-      if (invite && window.HouseholdSync.snapshot().mode === 'solo') {
-        setView('more');
-        openMorePanel('household');
-        const input = $('#household-join input[name="invite"]');
-        if (input) input.value = location.href;
-      }
+      window.addEventListener('hashchange', () => { handleInviteLink(); });
+      handleInviteLink();
     }
     setView('home');
     paintSyncStatus();

@@ -44,7 +44,7 @@ The household key is 256-bit AES-GCM.
 - Default: the creating phone generates a random key. The invite link puts that key in the URL fragment (`#join=...`). Browsers do not send the fragment to the server.
 - Optional: the creator sets a household passphrase. The key is derived with PBKDF2-SHA-256, 210,000 iterations, salt `haredi-household:<householdId>`. The invite link then carries the household id and invite secret only. The other phone types the passphrase.
 
-The client encrypts the shared budget before upload. The server stores the ciphertext string and never receives the key, the passphrase, or the plaintext amounts.
+The client encrypts the shared budget before upload. The server stores the ciphertext string and never receives the key, the passphrase, or the plaintext amounts. Create, push, and rotate reject a blob that is not in the `v1.<iv>.<ciphertext>` form.
 
 There are no user accounts and no server passwords. A member proves access with a random member token. The server stores only a SHA-256 hash of that token.
 
@@ -60,7 +60,9 @@ When it is online, the client:
 4. Encrypts the merged budget.
 5. Pushes it with the revision it just read.
 
-If another phone saved first, the server returns the newer ciphertext with HTTP 409. The client merges again and retries.
+If another phone saved first, the server returns the newer ciphertext with HTTP 200 and `ok: false`, `error: "conflict"`. The client merges again and retries. Expected protocol answers stay on HTTP 200 so the browser does not treat them as failed resource loads.
+
+Household writes use the blob ETag. The function reads the row with `getWithMetadata`, then saves with `onlyIfMatch`. If the ETag changed, the write is refused and the client retries. Join, revoke, leave, and rotate re-read and retry the membership update instead of writing a stale copy.
 
 Merge rules:
 
@@ -69,8 +71,16 @@ Merge rules:
 - A delete sets `deleted` and a new `updatedAt`, so the delete can win later and the row is not dropped only on one phone.
 - Two phones that add different entries while offline both keep those entries, because the ids differ.
 - Language and the last-used category stay on the device.
+- Spending limits, fund set-asides, mortgage balance, ma'aser rate, and the pocket-money switch each keep their own timestamp, so one phone saving a limit does not discard the other phone's fund amount.
+- A recurring payment applied on two phones uses the same entry id (`r-<recurringId>-<YYYY-MM>`). If older random ids already exist for that recurring id and month, merge keeps the earlier row and tombstones the extra one.
+- Editing an entry keeps the original `memberId` and `memberName`.
+- Restoring a backup while a household session is open stamps the restored records with the current time and tombstones records that the backup omitted, so the next sync replaces the shared budget instead of merging the previous copy back in. Household membership stays on the phones.
 
 The home screen shows sync status and the last successful sync time. The app also syncs when the network returns and about every 12 seconds while a household session is open. There are no push notifications. New shared activity appears in the in-app activity list.
+
+## Restore, leave, and revoke
+
+A member who is not the creator can leave. The creator stays, and can rotate the key or revoke another member. Revoking marks that member deleted in the encrypted member list, so a later merge does not put the name back. Pull also tombstones any encrypted member id that is no longer in the server membership list. After revoke or key rotation, the other phone keeps its local copy and shows an explanation with a join-with-new-link action. Opening a new invite link, including when the app is already open and only the hash changes, leaves the old session and joins again without deleting the local budget. The invite field is left-to-right so the link is not reversed in Hebrew.
 
 ## Household setup
 

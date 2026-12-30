@@ -95,6 +95,10 @@
     return row;
   }
 
+  function liveMembers(state) {
+    return (state && state.members ? state.members : []).filter((m) => m && !m.deleted);
+  }
+
   function stampOf(row) {
     return String((row && (row.updatedAt || row.deletedAt || row.createdAt)) || '');
   }
@@ -268,6 +272,11 @@
       mortgageBalance: Math.max(0, safeNum(src.mortgageBalance, 0)),
       lastCategory: sanitizeLastCategory(src.lastCategory),
       settingsUpdatedAt: safeText(src.settingsUpdatedAt, 40),
+      limitsUpdatedAt: safeText(src.limitsUpdatedAt, 40),
+      fundsUpdatedAt: safeText(src.fundsUpdatedAt, 40),
+      mortgageUpdatedAt: safeText(src.mortgageUpdatedAt, 40),
+      maaserUpdatedAt: safeText(src.maaserUpdatedAt, 40),
+      pocketUpdatedAt: safeText(src.pocketUpdatedAt, 40),
       members: Array.isArray(src.members) ? src.members.map(sanitizeMember).filter(Boolean) : [],
       activity: Array.isArray(src.activity) ? src.activity.map(sanitizeActivity).filter(Boolean).slice(-80) : [],
       checkIn: sanitizeCheckIn(src.checkIn),
@@ -293,6 +302,7 @@
       name: safeText(src.name, 80),
       role,
       updatedAt: safeText(src.updatedAt, 40) || '',
+      deleted: !!src.deleted,
     };
   }
 
@@ -344,6 +354,11 @@
       mortgageBalance: 0,
       lastCategory: {},
       settingsUpdatedAt: '',
+      limitsUpdatedAt: '',
+      fundsUpdatedAt: '',
+      mortgageUpdatedAt: '',
+      maaserUpdatedAt: '',
+      pocketUpdatedAt: '',
       members: [],
       activity: [],
       checkIn: { month: '', note: '', updatedAt: '', by: '' },
@@ -490,10 +505,11 @@
     };
   }
 
-  function classificationSummary(state, ym) {
+  function classificationSummary(state, ym, memberId) {
     const map = { mitzvah: 0, essential: 0, useful: 0, luxury: 0, unset: 0 };
     entriesForMonth(state, ym)
       .filter((e) => e.type === 'expense' && !isTransfer(e))
+      .filter((e) => !memberId || e.memberId === memberId)
       .forEach((e) => {
         const key = CLASS_IDS.has(e.classification) ? e.classification : 'unset';
         map[key] += Number(e.amount || 0);
@@ -597,15 +613,33 @@
   }
 
   function splitDuplicateEntries(existing, incoming) {
-    const seen = new Set((existing || []).filter((e) => e && !e.deleted).map(entryFingerprint));
+    const live = (existing || []).filter((e) => e && !e.deleted);
+    const byBase = new Map();
+    live.forEach((entry) => {
+      const key = entryFingerprint(entry);
+      if (!byBase.has(key)) byBase.set(key, []);
+      byBase.get(key).push(entry);
+    });
     const fresh = [];
     const duplicates = [];
+    const upgrades = [];
+    const upgraded = new Set();
     for (const row of incoming || []) {
-      const key = entryFingerprint(row);
-      if (seen.has(key)) duplicates.push(row);
-      else fresh.push(row);
+      const matches = byBase.get(entryFingerprint(row)) || [];
+      const sameClass = matches.find((entry) => String(entry.classification || '') === String(row.classification || ''));
+      if (sameClass || (!row.classification && matches.length)) {
+        duplicates.push(row);
+        continue;
+      }
+      const blank = matches.find((entry) => !entry.classification && row.classification && !upgraded.has(entry.id));
+      if (blank) {
+        upgrades.push({ id: blank.id, classification: row.classification });
+        upgraded.add(blank.id);
+        continue;
+      }
+      fresh.push(row);
     }
-    return { fresh, duplicates };
+    return { fresh, duplicates, upgrades };
   }
 
   function parseImportRows(rows) {
@@ -678,9 +712,11 @@
     normalizeImportedDate,
     safeId,
     liveEntries,
+    liveMembers,
     gemachBalance,
     gemachTotals,
     mergeHousehold,
+    prepareHouseholdRestore,
     stampOf,
   };
 
@@ -717,14 +753,61 @@
     return Array.from(map.values());
   }
 
+  function fieldClock(state, key) {
+    const own = String((state && state[key]) || '');
+    if (own) return own;
+    return String((state && state.settingsUpdatedAt) || '');
+  }
+
+  function pickField(local, remote, valueKey, clockKey) {
+    const localOwn = String((local && local[clockKey]) || '');
+    const remoteOwn = String((remote && remote[clockKey]) || '');
+    if (localOwn || remoteOwn) return remoteOwn > localOwn ? remote[valueKey] : local[valueKey];
+    return String((remote && remote.settingsUpdatedAt) || '') > String((local && local.settingsUpdatedAt) || '')
+      ? remote[valueKey]
+      : local[valueKey];
+  }
+
+  function newerClock(local, remote, clockKey) {
+    const localOwn = String((local && local[clockKey]) || '');
+    const remoteOwn = String((remote && remote[clockKey]) || '');
+    if (localOwn || remoteOwn) return remoteOwn > localOwn ? remoteOwn : localOwn;
+    return fieldClock(remote, clockKey) > fieldClock(local, clockKey) ? fieldClock(remote, clockKey) : fieldClock(local, clockKey);
+  }
+
+  function collapseRecurringEntries(entries) {
+    const groups = new Map();
+    (entries || []).forEach((entry, index) => {
+      if (!entry || entry.deleted || !entry.recurringId) return;
+      const key = `${entry.recurringId}|${String(entry.date || '').slice(0, 7)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    });
+    const drop = new Set();
+    groups.forEach((indexes) => {
+      if (indexes.length < 2) return;
+      indexes.sort((a, b) => {
+        const left = entries[a];
+        const right = entries[b];
+        const created = String(left.createdAt || '').localeCompare(String(right.createdAt || ''));
+        if (created) return created;
+        return String(left.id).localeCompare(String(right.id));
+      });
+      indexes.slice(1).forEach((index) => drop.add(index));
+    });
+    if (!drop.size) return entries;
+    const now = new Date().toISOString();
+    return entries.map((entry, index) => (drop.has(index)
+      ? Object.assign({}, entry, { deleted: true, deletedAt: now, updatedAt: now })
+      : entry));
+  }
+
   function mergeHousehold(localState, remoteState) {
     const local = normalizeState(localState);
     const remote = normalizeState(remoteState);
-    const remoteNewer = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '');
-    const base = remoteNewer ? remote : local;
-    const merged = normalizeState(base);
+    const merged = normalizeState(local);
     merged.lang = local.lang;
-    merged.entries = mergeById(local.entries, remote.entries);
+    merged.entries = collapseRecurringEntries(mergeById(local.entries, remote.entries));
     merged.holidays = mergeHolidays(local.holidays, remote.holidays);
     merged.gemachs = mergeById(local.gemachs, remote.gemachs);
     merged.goals = mergeById(local.goals, remote.goals);
@@ -742,14 +825,72 @@
       merged.checkIn = local.checkIn;
     }
     merged.lastCategory = local.lastCategory;
-    merged.settingsUpdatedAt = remoteNewer ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
     merged.plans = mergePlans(local.plans, remote.plans);
-    merged.limits = remoteNewer ? remote.limits : local.limits;
-    merged.funds = remoteNewer ? remote.funds : local.funds;
-    merged.mortgageBalance = remoteNewer ? remote.mortgageBalance : local.mortgageBalance;
-    merged.maaserRate = remoteNewer ? remote.maaserRate : local.maaserRate;
-    merged.pocketMoney = remoteNewer ? remote.pocketMoney : local.pocketMoney;
+    merged.limits = pickField(local, remote, 'limits', 'limitsUpdatedAt');
+    merged.funds = pickField(local, remote, 'funds', 'fundsUpdatedAt');
+    merged.mortgageBalance = pickField(local, remote, 'mortgageBalance', 'mortgageUpdatedAt');
+    merged.maaserRate = pickField(local, remote, 'maaserRate', 'maaserUpdatedAt');
+    merged.pocketMoney = pickField(local, remote, 'pocketMoney', 'pocketUpdatedAt');
+    merged.limitsUpdatedAt = newerClock(local, remote, 'limitsUpdatedAt');
+    merged.fundsUpdatedAt = newerClock(local, remote, 'fundsUpdatedAt');
+    merged.mortgageUpdatedAt = newerClock(local, remote, 'mortgageUpdatedAt');
+    merged.maaserUpdatedAt = newerClock(local, remote, 'maaserUpdatedAt');
+    merged.pocketUpdatedAt = newerClock(local, remote, 'pocketUpdatedAt');
+    merged.settingsUpdatedAt = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '') ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
     return merged;
+  }
+
+  function stampRows(rows, now) {
+    return (rows || []).map((row) => Object.assign({}, row, { updatedAt: now }));
+  }
+
+  function tombstoneMissing(currentRows, restoredRows, now) {
+    const ids = new Set((restoredRows || []).map((row) => row && row.id).filter(Boolean));
+    const extra = [];
+    (currentRows || []).forEach((row) => {
+      if (!row || !row.id || ids.has(row.id)) return;
+      extra.push(Object.assign({}, row, { deleted: true, deletedAt: now, updatedAt: now }));
+    });
+    return extra;
+  }
+
+  function prepareHouseholdRestore(currentState, restoredState) {
+    const now = new Date().toISOString();
+    const current = normalizeState(currentState);
+    const next = normalizeState(restoredState);
+    next.lang = current.lang;
+    next.lastCategory = current.lastCategory;
+    next.members = (current.members || []).map((member) => Object.assign({}, member));
+    ['entries', 'gemachs', 'goals', 'recurring', 'debts', 'assets', 'receivables'].forEach((key) => {
+      const restoredRows = stampRows(next[key], now);
+      next[key] = restoredRows.concat(tombstoneMissing(current[key], restoredRows, now));
+    });
+    next.holidays = stampRows(next.holidays, now);
+    const restoredHolidays = new Set(next.holidays.map((row) => `${row.id}|${row.year}`));
+    (current.holidays || []).forEach((row) => {
+      const key = `${row.id}|${row.year}`;
+      if (!restoredHolidays.has(key)) next.holidays.push(Object.assign({}, row, { planned: 0, updatedAt: now }));
+    });
+    Object.keys(next.plans || {}).forEach((key) => {
+      next.plans[key] = Object.assign({}, next.plans[key], { updatedAt: now });
+    });
+    Object.keys(current.plans || {}).forEach((key) => {
+      if (next.plans[key]) return;
+      next.plans[key] = {
+        amount: 0,
+        frequency: (current.plans[key] && current.plans[key].frequency) || 'monthly',
+        deleted: true,
+        updatedAt: now,
+      };
+    });
+    next.settingsUpdatedAt = now;
+    next.limitsUpdatedAt = now;
+    next.fundsUpdatedAt = now;
+    next.mortgageUpdatedAt = now;
+    next.maaserUpdatedAt = now;
+    next.pocketUpdatedAt = now;
+    if (next.checkIn) next.checkIn.updatedAt = now;
+    return next;
   }
 
   function mergePlans(localPlans, remotePlans) {
