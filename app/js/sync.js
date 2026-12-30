@@ -370,25 +370,44 @@
         });
       } catch (e) { /* new household is already active */ }
     }
-    // Always pull the latest server rev after joining so a rejoin cannot
-    // report synced from a stale join blob.
-    await pullAndMerge();
-    await syncNow({ force: true });
-    const pulled = await api({
-      op: 'pull',
-      householdId: session.householdId,
-      memberId: session.memberId,
-      token: session.token,
-    });
-    if (pulled.status === 200 && pulled.data && pulled.data.ok !== false && pulled.data.rev != null) {
-      if (Number(session.rev) < Number(pulled.data.rev)) {
-        await applyRemotePayload(pulled.data);
+    // Session is already saved. Catch-up failures must not reject join, or a
+    // retry would create a second member. Still pull the latest rev before synced.
+    try {
+      await pullAndMerge();
+      await syncNow({ force: true });
+      const pulled = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (pulled.data && pulled.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+      } else if (pulled.status === 200 && pulled.data && pulled.data.ok !== false && pulled.data.rev != null) {
+        if (Number(pulled.data.epoch) !== Number(session.epoch)) {
+          status = 'rekey';
+          lastError = 'rekey';
+          emit();
+        } else if (Number(session.rev) < Number(pulled.data.rev)) {
+          await applyRemotePayload(pulled.data);
+        }
       }
-    }
-    if (!(Number(session.rev) >= Number((pulled.data && pulled.data.rev) || 0)) || status !== 'synced') {
-      status = navigator.onLine ? 'error' : 'offline';
-      lastError = lastError || 'verify';
-      emit();
+      if (status !== 'revoked' && status !== 'rekey') {
+        const serverRev = Number((pulled.data && pulled.data.rev) || 0);
+        if (!(Number(session.rev) >= serverRev) || status !== 'synced') {
+          status = navigator.onLine ? 'error' : 'offline';
+          lastError = lastError || 'verify';
+          emit();
+        }
+      }
+    } catch (e) {
+      if (status !== 'revoked' && status !== 'rekey') {
+        status = navigator.onLine ? 'error' : 'offline';
+        lastError = String(e && e.message ? e.message : e);
+        emit();
+      }
     }
     return snapshot();
   }
