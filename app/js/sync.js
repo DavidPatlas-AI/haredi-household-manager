@@ -398,17 +398,20 @@
     timer = setTimeout(() => { syncNow(); }, 400);
   }
 
-  async function leaveHousehold() {
+  async function leaveHousehold(opts) {
     if (!session) return;
-    if (session.creator) throw new Error('creator');
-    try {
-      await api({
-        op: 'leave',
-        householdId: session.householdId,
-        memberId: session.memberId,
-        token: session.token,
-      });
-    } catch (e) { /* local leave still proceeds */ }
+    const forceLocal = !!(opts && opts.forceLocal);
+    if (session.creator && !forceLocal) throw new Error('creator');
+    if (!session.creator) {
+      try {
+        await api({
+          op: 'leave',
+          householdId: session.householdId,
+          memberId: session.memberId,
+          token: session.token,
+        });
+      } catch (e) { /* local leave still proceeds */ }
+    }
     session = null;
     saveSession();
     status = 'solo';

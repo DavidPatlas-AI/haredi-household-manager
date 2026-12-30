@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0B4F5C" />
+  <meta name="theme-color" content="#0B4F5C" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A1F24" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="תקציב משפחתי חרדי — אפליקציה מקומית לניהול הכנסות, הוצאות ומעשר" />
   <title>תקציב משפחתי</title>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -12,29 +15,40 @@
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
+  <div class="splash" id="splash" aria-hidden="true">
+    <img src="./icons/icon-192.png" alt="" width="88" height="88" />
+    <strong data-i18n="appName">תקציב משפחתי</strong>
+  </div>
+
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-block">
         <h1 class="brand" id="brand">תקציב משפחתי</h1>
         <p class="tagline" id="tagline">ניהול תקציב למשפחה חרדית</p>
       </div>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" data-lang="he" aria-pressed="true">עב</button>
-        <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+      <div class="topbar-actions">
+        <button type="button" class="theme-toggle" id="theme-toggle" data-i18n-aria="themeToggle" aria-label="מצב תצוגה">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.3 0-.6-.1-.9A7 7 0 0 1 12 3z"/></svg>
+        </button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="he" aria-pressed="true">עב</button>
+          <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
       </div>
     </header>
 
     <main>
       <section id="view-home" class="view active" aria-label="Home">
         <div id="home-checkin" class="panel hidden"></div>
-        <div class="panel">
+        <div class="panel home-hero">
           <div id="sync-status" class="sync-status hidden" aria-live="polite"></div>
           <div class="month-line">
             <strong id="home-month"></strong>
             <span class="hebrew-month" id="home-hebrew"></span>
           </div>
+          <div id="home-status" class="status-pill status-ok" aria-live="polite"></div>
           <div class="balance-hero">
-            <div class="label" data-i18n="balance">יתרה</div>
+            <div class="label" data-i18n="leftThisMonth">נותר החודש</div>
             <div class="value pos money" id="home-balance" dir="ltr">₪0</div>
           </div>
           <div class="stat-row">
@@ -47,20 +61,29 @@
               <span class="v money" id="home-expenses" dir="ltr">₪0</span>
             </div>
           </div>
+          <div id="home-members" class="home-members" hidden></div>
+          <div class="home-cta">
+            <button type="button" class="btn accent block" id="home-add" data-i18n="quickAddExpense">הוספת הוצאה</button>
+          </div>
         </div>
         <div class="panel mesila-panel">
-          <h2 data-i18n="mesilaWeighted">יתרה חודשית משוקללת</h2>
-          <p class="muted mesila-note" data-i18n="mesilaNoteYearly">בהוצאות שנתיות רושמים רק את התוספת מעבר להוצאה החודשית הרגילה</p>
-          <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money" id="mesila-month" dir="ltr">₪0</strong></div>
-          <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money" id="mesila-year" dir="ltr">₪0</strong></div>
-          <div class="kv"><span data-i18n="mesilaWithDebt">כולל החזרי חובות</span><strong class="money" id="mesila-weighted" dir="ltr">₪0</strong></div>
-          <div class="kv"><span data-i18n="mesilaWithoutDebt">ללא החזרי חובות</span><strong class="money" id="mesila-weighted-nodebt" dir="ltr">₪0</strong></div>
-          <div class="kv"><span data-i18n="yearlyFund">הפרשה חודשית לקופה שנתית</span><strong class="money" id="mesila-fund-year" dir="ltr">₪0</strong></div>
-          <div class="kv"><span data-i18n="multiYearFund">הפרשה חודשית לקופה רב־שנתית</span><strong class="money" id="mesila-fund-multi" dir="ltr">₪0</strong></div>
+          <details class="mesila-fold" id="mesila-fold">
+            <summary>
+              <span data-i18n="mesilaSummary">תמונת מסילה</span>
+              <button type="button" class="help-tip" id="mesila-help" data-i18n-aria="mesilaHelp" aria-label="הסבר מסילה">?</button>
+            </summary>
+            <p class="muted mesila-note" data-i18n="mesilaNoteYearly">בהוצאות שנתיות רושמים רק את התוספת מעבר להוצאה החודשית הרגילה</p>
+            <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money" id="mesila-month" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money" id="mesila-year" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaWithDebt">כולל החזרי חובות</span><strong class="money" id="mesila-weighted" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="mesilaWithoutDebt">ללא החזרי חובות</span><strong class="money" id="mesila-weighted-nodebt" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="yearlyFund">הפרשה חודשית לקופה שנתית</span><strong class="money" id="mesila-fund-year" dir="ltr">₪0</strong></div>
+            <div class="kv"><span data-i18n="multiYearFund">הפרשה חודשית לקופה רב־שנתית</span><strong class="money" id="mesila-fund-multi" dir="ltr">₪0</strong></div>
+          </details>
         </div>
         <div id="home-warnings" class="panel hidden" aria-live="polite"></div>
         <div class="panel">
-          <h2 data-i18n="navHistory">היסטוריה</h2>
+          <h2 data-i18n="recentTitle">אחרונים</h2>
           <div id="home-recent" class="list"></div>
         </div>
       </section>
@@ -114,7 +137,9 @@
     </main>
   </div>
 
-  <button type="button" class="fab" id="fab-add" data-i18n-aria="addEntry" aria-label="הוספת רשומה">+</button>
+  <button type="button" class="fab" id="fab-add" data-i18n-aria="addEntry" aria-label="הוספת רשומה">
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+  </button>
 
   <nav class="bottom-nav" aria-label="Main">
     <button type="button" data-view="home" aria-current="page">
@@ -144,6 +169,8 @@
       <div id="modal-body"></div>
     </div>
   </div>
+
+  <div id="onboard" class="onboard hidden" role="dialog" aria-modal="true" aria-labelledby="onboard-title"></div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

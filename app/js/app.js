@@ -10,6 +10,12 @@
   let morePanel = null;
   let pendingInviteHref = '';
   let lastSyncPaint = '';
+  let undoTimer = null;
+  let undoEntry = null;
+  let onboardStep = 0;
+  const ONBOARD_KEY = 'haredi-budget-onboard-v1';
+  const THEME_KEY = 'haredi-budget-theme-v1';
+  const TEXT_KEY = 'haredi-budget-text-v1';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -104,12 +110,60 @@
     return `<bdi class="money" dir="ltr">${sign}${moneyText(n)}</bdi>`;
   }
 
-  function toast(msg) {
+  function toast(msg, opts) {
     const el = $('#toast');
-    el.textContent = msg;
+    if (!el) return;
+    el.classList.toggle('toast-action', !!(opts && opts.action));
+    if (opts && opts.action) {
+      el.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" id="toast-action">${escapeHtml(opts.action.label)}</button>`;
+      const btn = $('#toast-action', el);
+      if (btn) btn.addEventListener('click', () => { opts.action.onClick(); });
+    } else {
+      el.textContent = msg;
+    }
     el.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    toast._t = setTimeout(() => {
+      el.classList.remove('show');
+      el.classList.remove('toast-action');
+    }, opts && opts.action ? 4500 : 2200);
+  }
+
+  function applyTheme() {
+    const saved = localStorage.getItem(THEME_KEY) || '';
+    if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
+    else document.documentElement.removeAttribute('data-theme');
+    document.documentElement.classList.toggle('text-lg', localStorage.getItem(TEXT_KEY) === '1');
+  }
+
+  function initials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return parts.slice(0, 2).map((p) => p[0]).join('');
+  }
+
+  function emptyIllustration() {
+    return `<svg viewBox="0 0 72 72" aria-hidden="true"><rect x="10" y="16" width="52" height="40" rx="10" fill="currentColor" opacity="0.12"/><path d="M22 36h28M22 44h18" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.45"/><circle cx="48" cy="24" r="10" fill="currentColor" opacity="0.2"/></svg>`;
+  }
+
+  function toolIcon(id) {
+    const paths = {
+      maaser: 'M12 3v18M7 8h8a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h9',
+      plans: 'M4 6h16M4 12h10M4 18h14',
+      funds: 'M12 4v16M7 9h10M8 15h8',
+      debts: 'M6 7h12v10H6zM9 11h6',
+      holidays: 'M7 4v4M17 4v4M5 10h14v10H5z',
+      gemach: 'M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 3v8',
+      goals: 'M12 4l3 7h7l-5.5 4.5L18 23l-6-4-6 4 1.5-7.5L2 11h7z',
+      limits: 'M5 12h14M12 5v14',
+      recurring: 'M6 8a6 6 0 0 1 11-2M18 16a6 6 0 0 1-11 2M16 4l2 2-2 2M8 16l-2 2 2 2',
+      settings: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0-5v2m0 14v2m9-9h-2M5 12H3',
+      household: 'M6 20V10l6-5 6 5v10H6zm4-2h4v-5h-4v5z',
+      activity: 'M5 12h3l2-6 4 12 2-6h3',
+      checkin: 'M5 12l4 4L19 6',
+    };
+    const d = paths[id] || paths.settings;
+    return `<span class="tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
   }
 
   function hebrewMonthLabel(date = new Date()) {
@@ -265,6 +319,48 @@
     paintMoneyEl($('#mesila-fund-year'), m.funds.yearlyMonthly);
     paintMoneyEl($('#mesila-fund-multi'), m.funds.multiYearMonthly);
     paintSyncStatus();
+
+    const warnings = [];
+    Object.entries(state.limits || {}).forEach(([catId, limit]) => {
+      if (!limit) return;
+      const used = Store.categorySpend(state, catId, ym);
+      if (used > Number(limit)) warnings.push(`${catLabel(catId, state.lang)}: ${moneyText(used)} / ${moneyText(limit)}`);
+    });
+    const status = $('#home-status');
+    if (status) {
+      status.classList.remove('status-ok', 'status-warn', 'status-bad');
+      if (warnings.length || balance < 0) {
+        status.classList.add('status-bad');
+        status.textContent = t('statusBad');
+      } else if (m.weightedMonth < 0) {
+        status.classList.add('status-warn');
+        status.textContent = t('statusWarn');
+      } else {
+        status.classList.add('status-ok');
+        status.textContent = t('statusOk');
+      }
+    }
+
+    const membersBox = $('#home-members');
+    if (membersBox) {
+      const members = liveMembers();
+      const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : { mode: 'solo' };
+      if (snap.mode === 'household' && members.length) {
+        membersBox.hidden = false;
+        membersBox.innerHTML = members.map((member, i) => `
+          <span class="member-chip">
+            <span class="avatar ${i % 2 ? 'alt' : ''}" aria-hidden="true">${escapeHtml(initials(member.name || roleLabel(member.role)))}</span>
+            <span>${escapeHtml(member.name || roleLabel(member.role))}</span>
+          </span>`).join('');
+      } else {
+        membersBox.hidden = true;
+        membersBox.innerHTML = '';
+      }
+    }
+
+    const tip = $('#mesila-help');
+    if (tip) tip.setAttribute('data-tip', t('mesilaHelpTip'));
+
     const checkin = $('#home-checkin');
     if (checkin) {
       const saved = state.checkIn || {};
@@ -277,12 +373,6 @@
       }
     }
 
-    const warnings = [];
-    Object.entries(state.limits || {}).forEach(([catId, limit]) => {
-      if (!limit) return;
-      const used = Store.categorySpend(state, catId, ym);
-      if (used > Number(limit)) warnings.push(`${catLabel(catId, state.lang)}: ${moneyText(used)} / ${moneyText(limit)}`);
-    });
     const warnBox = $('#home-warnings');
     if (warnings.length) {
       warnBox.classList.remove('hidden');
@@ -295,7 +385,9 @@
     const list = $('#home-recent');
     const recent = entries.slice(0, 6);
     if (!recent.length) {
-      list.innerHTML = `<div class="empty"><div>${t('noEntries')}</div><div class="muted">${t('noEntriesHint')}</div></div>`;
+      list.innerHTML = `<div class="empty-state">${emptyIllustration()}<strong>${t('noEntries')}</strong><div class="muted">${t('noEntriesHint')}</div><button type="button" class="btn accent" id="empty-add" style="margin-top:12px">${t('emptyCta')}</button></div>`;
+      const emptyAdd = $('#empty-add', list);
+      if (emptyAdd) emptyAdd.addEventListener('click', () => openEntryModal(null));
       return;
     }
     list.innerHTML = recent.map(entryCard).join('');
@@ -521,6 +613,7 @@
     box.innerHTML = tools
       .map(
         (tool) => `<button type="button" class="tool-card" data-tool="${tool.id}">
+        ${toolIcon(tool.id)}
         <strong>${escapeHtml(tool.title)}</strong>
         <span>${escapeHtml(tool.sub)}</span>
       </button>`
@@ -1276,9 +1369,16 @@
   }
 
   function renderSettings() {
+    const darkOn = document.documentElement.getAttribute('data-theme') === 'dark'
+      || (!document.documentElement.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const largeOn = localStorage.getItem(TEXT_KEY) === '1';
     return `
       <p class="muted">${t('installHint')}</p>
       <div class="stack">
+        <div class="settings-row">
+          <button type="button" class="btn block" id="btn-theme" aria-pressed="${darkOn ? 'true' : 'false'}">${t('themeToggle')}</button>
+          <button type="button" class="btn block" id="btn-large-text" aria-pressed="${largeOn ? 'true' : 'false'}">${t('largeText')}</button>
+        </div>
         <button type="button" class="btn primary block" id="btn-backup">${t('backup')}</button>
         <label class="btn block" style="cursor:pointer">
           ${t('restore')}
@@ -1295,6 +1395,27 @@
   }
 
   function bindSettings(root) {
+    const themeBtn = $('#btn-theme', root);
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        const next = cur === 'dark' ? 'light' : 'dark';
+        localStorage.setItem(THEME_KEY, next);
+        applyTheme();
+        openMorePanel('settings');
+      });
+    }
+    const largeBtn = $('#btn-large-text', root);
+    if (largeBtn) {
+      largeBtn.addEventListener('click', () => {
+        const on = localStorage.getItem(TEXT_KEY) === '1';
+        if (on) localStorage.removeItem(TEXT_KEY);
+        else localStorage.setItem(TEXT_KEY, '1');
+        applyTheme();
+        openMorePanel('settings');
+        toast(t('largeText'));
+      });
+    }
     $('#btn-backup', root).addEventListener('click', () => {
       window.BudgetIO.exportJson(state);
       toast(t('saved'));
@@ -1409,7 +1530,8 @@
       </div>
       <div class="field">
         <label for="entry-amount">${t('amount')}</label>
-        <input id="entry-amount" type="number" inputmode="decimal" min="0.01" step="0.01" value="${escapeHtml(entryDraft.amount)}" required autofocus />
+        <input id="entry-amount" class="amount-input" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0" value="${escapeHtml(entryDraft.amount)}" required autofocus enterkeyhint="done" />
+        <div class="field-error" id="entry-amount-error" aria-live="polite"></div>
       </div>
       <div class="field">
         <label for="entry-cat-search">${t('category')}</label>
@@ -1511,19 +1633,31 @@
     syncClassVisibility();
     paintCats();
 
+    const amountInput = $('#entry-amount', root);
+    const amountError = $('#entry-amount-error', root);
+    if (amountInput) {
+      amountInput.addEventListener('input', () => {
+        const amount = Number(amountInput.value);
+        if (amountError) amountError.textContent = amountInput.value && !(amount > 0) ? t('amountPositive') : '';
+      });
+    }
+
     $('#save-entry', root).addEventListener('click', () => {
       const amount = Number($('#entry-amount', root).value);
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
       const classification = entryDraft.type === 'expense' && classSel ? classSel.value || '' : '';
       if (!entryDraft.categoryId || Number.isNaN(amount)) {
+        if (amountError) amountError.textContent = t('required');
         toast(t('required'));
         return;
       }
       if (!(amount > 0)) {
+        if (amountError) amountError.textContent = t('amountPositive');
         toast(t('amountPositive'));
         return;
       }
+      if (amountError) amountError.textContent = '';
       if (editId) {
         const e = state.entries.find((x) => x.id === editId);
         if (!e || e.deleted) {
@@ -1593,13 +1727,33 @@
     if (!id) return false;
     if (!confirm(t('confirmDelete'))) return false;
     const row = state.entries.find((e) => e.id === id);
-    if (row) {
-      row.deleted = true;
-      row.deletedAt = new Date().toISOString();
-      row.updatedAt = row.deletedAt;
-    }
+    if (!row) return false;
+    undoEntry = Object.assign({}, row);
+    row.deleted = true;
+    row.deletedAt = new Date().toISOString();
+    row.updatedAt = row.deletedAt;
     persist();
-    toast(t('deleted'));
+    clearTimeout(undoTimer);
+    toast(t('deleted'), {
+      action: {
+        label: t('undo'),
+        onClick: () => {
+          const live = state.entries.find((e) => e.id === undoEntry.id);
+          if (live) {
+            live.deleted = false;
+            live.deletedAt = '';
+            live.updatedAt = new Date().toISOString();
+          } else {
+            state.entries.push(Object.assign({}, undoEntry, { deleted: false, deletedAt: '', updatedAt: new Date().toISOString() }));
+          }
+          persist();
+          undoEntry = null;
+          toast(t('undone'));
+          setView(currentView);
+        },
+      },
+    });
+    undoTimer = setTimeout(() => { undoEntry = null; }, 4500);
     setView(currentView);
     return true;
   }
@@ -1647,21 +1801,36 @@
     });
   }
 
+  function pendingInvitePayload() {
+    if (!pendingInviteHref || !window.HouseholdSync) return null;
+    const raw = String(pendingInviteHref);
+    const hash = raw.includes('#') ? raw.slice(raw.indexOf('#')) : `#join=${raw}`;
+    return window.HouseholdSync.parseInvite(hash);
+  }
+
+  function isForeignPendingInvite(snap) {
+    const invite = pendingInvitePayload();
+    return !!(invite && snap && snap.householdId && invite.householdId !== snap.householdId);
+  }
+
   function renderHousehold() {
     const snap = window.HouseholdSync ? window.HouseholdSync.snapshot() : { mode: 'solo' };
     const needsInvite = snap.status === 'revoked' || snap.status === 'rekey';
-    if (snap.mode !== 'household' || needsInvite) {
+    const foreignInvite = isForeignPendingInvite(snap);
+    if (snap.mode !== 'household' || needsInvite || foreignInvite) {
+      const showCreate = snap.mode !== 'household' && !needsInvite && !foreignInvite;
       return `
-        <p class="muted">${needsInvite ? t('rejoinExplain') : t('householdIntro')}</p>
+        <p class="muted">${needsInvite ? t('rejoinExplain') : foreignInvite ? t('joinOtherIntro') : t('householdIntro')}</p>
         ${needsInvite ? `<button type="button" class="btn primary block" id="rejoin-invite">${t('joinWithNewLink')}</button>` : ''}
-        ${needsInvite ? '' : `<form id="household-create" class="stack">
+        ${showCreate ? `<form id="household-create" class="stack">
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleHusband'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
             <select name="role"><option value="husband">${t('roleHusband')}</option><option value="wife">${t('roleWife')}</option><option value="other">${t('roleOther')}</option></select></div>
           <div class="field"><label>${t('optionalPassphrase')}</label><input name="passphrase" type="password" autocomplete="new-password" /></div>
           <button class="btn primary block" type="submit">${t('createHousehold')}</button>
-        </form>`}
+        </form>` : ''}
         <form id="household-join" class="stack" style="margin-top:16px">
+          <div class="warn-callout ${foreignInvite ? '' : 'hidden'}" id="join-other-warn">${t('joinOtherWarn')}</div>
           <div class="field"><label>${t('inviteLink')}</label><input name="invite" required dir="ltr" autocomplete="off" /></div>
           <div class="field"><label>${t('memberName')}</label><input name="name" required value="${escapeHtml(t('roleWife'))}" /></div>
           <div class="field"><label>${t('memberRole')}</label>
@@ -1671,9 +1840,12 @@
         </form>`;
     }
     const invite = window.HouseholdSync.currentInvite();
-    const members = liveMembers().map((m) => `
+    const members = liveMembers().map((m, i) => `
       <div class="row-between">
-        <span>${escapeHtml(m.name || roleLabel(m.role))} · ${escapeHtml(roleLabel(m.role))}</span>
+        <span class="member-chip" style="border:0;padding-inline-start:0">
+          <span class="avatar ${i % 2 ? 'alt' : ''}" aria-hidden="true">${escapeHtml(initials(m.name || roleLabel(m.role)))}</span>
+          <span>${escapeHtml(m.name || roleLabel(m.role))} · ${escapeHtml(roleLabel(m.role))}</span>
+        </span>
         ${snap.creator && m.id !== snap.memberId ? `<button type="button" class="btn danger" data-revoke="${escapeHtml(m.id)}">${t('revokeMember')}</button>` : ''}
       </div>`).join('');
     return `
@@ -1736,14 +1908,31 @@
     }
     const join = $('#household-join', root);
     if (join) {
+      const inviteInput = $('input[name="invite"]', join);
+      const warn = $('#join-other-warn', root);
+      const refreshJoinWarn = () => {
+        if (!warn || !inviteInput) return;
+        const raw = String(inviteInput.value || '');
+        const parsed = window.HouseholdSync.parseInvite(raw.includes('#') ? raw.slice(raw.indexOf('#')) : `#join=${raw}`);
+        const snap = window.HouseholdSync.snapshot();
+        const different = !!(parsed && snap.householdId && parsed.householdId !== snap.householdId);
+        const foreignWhileBlocked = !!(parsed && (snap.status === 'revoked' || snap.status === 'rekey') && parsed.householdId !== snap.householdId);
+        warn.classList.toggle('hidden', !(different || foreignWhileBlocked));
+      };
+      if (inviteInput) {
+        inviteInput.addEventListener('input', refreshJoinWarn);
+        inviteInput.addEventListener('change', refreshJoinWarn);
+        refreshJoinWarn();
+      }
       join.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const fd = new FormData(join);
         const invite = window.HouseholdSync.parseInvite(String(fd.get('invite') || '').includes('#') ? String(fd.get('invite')).slice(String(fd.get('invite')).indexOf('#')) : `#join=${fd.get('invite')}`);
         try {
           const snap = window.HouseholdSync.snapshot();
-          if (snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey')) {
-            await window.HouseholdSync.leaveHousehold();
+          const different = !!(invite && snap.householdId && invite.householdId !== snap.householdId);
+          if (snap.mode === 'household' && (snap.status === 'revoked' || snap.status === 'rekey' || different)) {
+            await window.HouseholdSync.leaveHousehold(different ? { forceLocal: true } : undefined);
           }
           await window.HouseholdSync.joinHousehold({
             invite,
@@ -1940,6 +2129,8 @@
     setView('more');
     openMorePanel('household');
     fillPendingInvite();
+    const warn = $('#join-other-warn');
+    if (warn && snap.householdId && invite.householdId !== snap.householdId) warn.classList.remove('hidden');
   }
 
   function fillPendingInvite() {
@@ -1948,10 +2139,86 @@
     if (input) input.value = pendingInviteHref;
   }
 
+  function renderOnboard() {
+    const root = $('#onboard');
+    if (!root) return;
+    const steps = [
+      { title: t('onboard1Title'), body: t('onboard1Body') },
+      { title: t('onboard2Title'), body: t('onboard2Body') },
+      { title: t('onboard3Title'), body: t('onboard3Body') },
+      { title: t('onboard4Title'), body: t('onboard4Body') },
+    ];
+    const step = steps[onboardStep] || steps[0];
+    root.classList.remove('hidden');
+    root.innerHTML = `
+      <div class="onboard-card">
+        <div class="onboard-progress">${steps.map((_, i) => `<span class="${i <= onboardStep ? 'on' : ''}"></span>`).join('')}</div>
+        <h2 id="onboard-title">${escapeHtml(step.title)}</h2>
+        <p>${escapeHtml(step.body)}</p>
+        <div class="onboard-actions">
+          <button type="button" class="btn ghost" id="onboard-skip">${t('onboardSkip')}</button>
+          <button type="button" class="btn primary" id="onboard-next">${onboardStep >= steps.length - 1 ? t('onboardDone') : t('onboardNext')}</button>
+        </div>
+      </div>`;
+    $('#onboard-skip', root).addEventListener('click', finishOnboard);
+    $('#onboard-next', root).addEventListener('click', () => {
+      if (onboardStep >= steps.length - 1) finishOnboard();
+      else {
+        onboardStep += 1;
+        renderOnboard();
+      }
+    });
+  }
+
+  function finishOnboard() {
+    localStorage.setItem(ONBOARD_KEY, '1');
+    const root = $('#onboard');
+    if (root) {
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+  }
+
+  function maybeShowOnboard() {
+    if (localStorage.getItem(ONBOARD_KEY) === '1') return;
+    if (location.hash && location.hash.includes('join=')) return;
+    onboardStep = 0;
+    renderOnboard();
+  }
+
   function init() {
+    applyTheme();
     applyDir();
     renderStaticLabels();
     bindGlobal();
+    const homeAdd = $('#home-add');
+    if (homeAdd) homeAdd.addEventListener('click', () => openEntryModal(null));
+    const themeBtn = $('#theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        const next = cur === 'dark' ? 'light' : cur === 'light' ? '' : 'dark';
+        if (next) localStorage.setItem(THEME_KEY, next);
+        else localStorage.removeItem(THEME_KEY);
+        applyTheme();
+      });
+      themeBtn.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        const on = localStorage.getItem(TEXT_KEY) === '1';
+        if (on) localStorage.removeItem(TEXT_KEY);
+        else localStorage.setItem(TEXT_KEY, '1');
+        applyTheme();
+        toast(t('largeText'));
+      });
+    }
+    const mesilaHelp = $('#mesila-help');
+    if (mesilaHelp) {
+      mesilaHelp.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        mesilaHelp.focus();
+      });
+    }
     if (window.HouseholdSync) {
       window.HouseholdSync.onChange(() => {
         paintSyncStatus();
@@ -1973,6 +2240,9 @@
     }
     setView('home');
     paintSyncStatus();
+    maybeShowOnboard();
+    const splash = $('#splash');
+    if (splash) setTimeout(() => splash.classList.add('hide'), 450);
     if ('serviceWorker' in navigator) {
       const hadController = Boolean(navigator.serviceWorker.controller);
       navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch((err) => console.warn('SW register failed', err));
