@@ -49,8 +49,50 @@
     downloadBlob(`budget-backup-${new Date().toISOString().slice(0, 10)}.json`, new Blob([text], { type: 'application/json' }));
   }
 
+  function csvHeaderLine(text) {
+    return String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).find((line) => String(line).trim()) || '';
+  }
+
+  function isAppCsvExport(text) {
+    const header = csvHeaderLine(text).toLowerCase();
+    if (!header) return false;
+    const hasCategoryId = header.includes('categoryid') || header.includes('category_id');
+    const hasCategory = /(^|,)\s*category\s*(,|$)/.test(header) || header.includes('קטגוריה');
+    const hasClassification = header.includes('classification') || header.includes('סיווג');
+    return hasCategoryId || (hasCategory && hasClassification);
+  }
+
+  function csvTextToObjects(text) {
+    const Store = window.BudgetStore;
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const header = Store.csvCols(lines[0]);
+    return lines.slice(1).map((line) => {
+      const cols = Store.csvCols(line);
+      const obj = {};
+      header.forEach((name, i) => {
+        obj[String(name || '').trim()] = cols[i] == null ? '' : cols[i];
+      });
+      return obj;
+    });
+  }
+
   function parseCsv(text) {
     const Store = window.BudgetStore;
+    if (isAppCsvExport(text)) {
+      const entries = Store.parseImportRows(csvTextToObjects(text));
+      const objects = entries.map((row) => ({
+        date: row.date,
+        type: row.type,
+        amount: row.amount,
+        note: row.note || '',
+        categoryId: row.categoryId,
+        classification: row.classification || '',
+        Description: row.note || '',
+      }));
+      objects.skipped = entries.skipped || 0;
+      return objects;
+    }
     const bankRows = Store.parseBankCsv(text);
     const skipped = bankRows.skipped || 0;
     const objects = bankRows.map((row) => ({
@@ -73,7 +115,12 @@
       return { kind: 'backup', state: Store.parseBackup(text) };
     }
     if (name.endsWith('.csv') || file.type.includes('csv') || file.type.includes('text')) {
-      const bankRows = Store.parseBankCsv(await file.text());
+      const text = await file.text();
+      if (isAppCsvExport(text)) {
+        const entries = Store.parseImportRows(csvTextToObjects(text));
+        return { kind: 'entries', entries, imported: entries.length, skipped: entries.skipped || 0 };
+      }
+      const bankRows = Store.parseBankCsv(text);
       const entries = Store.bankRowsToEntries(bankRows);
       return { kind: 'entries', entries, imported: entries.length, skipped: bankRows.skipped || 0 };
     }

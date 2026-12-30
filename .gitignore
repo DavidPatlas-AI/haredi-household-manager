@@ -9,4 +9,3 @@ build/
 .netlify/
 app/dist/
 app/node_modules/
-app/js/mesila-content.js

@@ -2096,6 +2096,7 @@
         closeModal();
         onboardStep = 0;
         setupDraft = null;
+        try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
         renderOnboard();
       });
     }
@@ -2116,6 +2117,7 @@
           yearly: Object.assign({}, answers.yearly || {}),
         };
         onboardStep = 1;
+        try { history.pushState({ onboard: true, step: 1 }, ''); } catch (e) { /* ignore */ }
         renderOnboard();
       });
     }
@@ -2173,15 +2175,28 @@
           if (split.duplicates.length) {
             if (!confirm(t('importDupes'))) return;
           }
+          const upgraded = [];
           upgrades.forEach((item) => {
             const row = state.entries.find((entry) => entry.id === item.id);
             if (row && !row.classification) {
+              upgraded.push({ row, prevClass: row.classification, prevUpdated: row.updatedAt });
               row.classification = item.classification;
               row.updatedAt = new Date().toISOString();
             }
           });
           state.entries.push(...split.fresh);
-          if (!persist()) return;
+          if (!persist()) {
+            split.fresh.forEach((entry) => {
+              const idx = state.entries.indexOf(entry);
+              if (idx >= 0) state.entries.splice(idx, 1);
+            });
+            upgraded.forEach((item) => {
+              item.row.classification = item.prevClass;
+              item.row.updatedAt = item.prevUpdated;
+              if (!item.prevClass) delete item.row.classification;
+            });
+            return;
+          }
           const imported = split.fresh.length + upgrades.length;
           const skipped = Number(result.skipped || 0) + split.duplicates.length;
           toast(t('importSummary').replace('{ok}', String(imported)).replace('{skip}', String(skipped)));
@@ -2469,11 +2484,17 @@
       const normalized = normalizeAmountInput(amountInput && amountInput.value);
       return toStoredAmount(normalized || 0);
     }
-    function validateAmountField() {
+    function validateAmountField(strict) {
       if (!amountInput) return 0;
-      const normalized = normalizeAmountInput(amountInput.value);
-      if (normalized && normalized !== amountInput.value) amountInput.value = normalized;
+      const raw = amountInput.value;
+      const typing = !strict && /[.,]\d*$/.test(String(Store.normalizeDigits ? Store.normalizeDigits(raw) : raw).replace(/[^\d.,]/g, ''));
+      const normalized = normalizeAmountInput(raw);
+      if (strict && normalized && normalized !== amountInput.value) amountInput.value = normalized;
       entryDraft.amount = amountInput.value;
+      if (typing) {
+        if (amountError) amountError.textContent = '';
+        return toStoredAmount(normalized || 0);
+      }
       const amount = toStoredAmount(normalized || 0);
       const max = Store.MAX_AMOUNT || 1e9;
       if (amountInput.value && (!(amount > 0) || amount > max)) {
@@ -2526,16 +2547,16 @@
       });
     }
     if (amountInput) {
-      amountInput.addEventListener('input', () => validateAmountField());
+      amountInput.addEventListener('input', () => validateAmountField(false));
       amountInput.addEventListener('paste', (ev) => {
         ev.preventDefault();
         const text = (ev.clipboardData || window.clipboardData).getData('text');
         const normalized = normalizeAmountInput(text);
         amountInput.value = normalized;
         entryDraft.amount = normalized;
-        validateAmountField();
+        validateAmountField(true);
       });
-      amountInput.addEventListener('blur', () => validateAmountField());
+      amountInput.addEventListener('blur', () => validateAmountField(true));
       amountInput.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') {
           ev.preventDefault();
@@ -2546,7 +2567,7 @@
     }
 
     function saveEntryFromForm() {
-      const amount = validateAmountField() || amountFromField();
+      const amount = validateAmountField(true) || amountFromField();
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
       const classification = entryDraft.type === 'expense' ? (classSel ? classSel.value || '' : entryDraft.classification || '') : '';
@@ -2561,6 +2582,12 @@
         return;
       }
       if (amountError) amountError.textContent = '';
+      let addedRow = null;
+      let editedRow = null;
+      let editedSnapshot = null;
+      const prevLastCategory = state.lastCategory ? Object.assign({}, state.lastCategory) : null;
+      const prevClassMemory = state.classMemory ? Object.assign({}, state.classMemory) : null;
+      const prevClassUpdatedAt = state.classUpdatedAt;
       if (editId) {
         const e = state.entries.find((x) => x.id === editId);
         if (!e || e.deleted) {
@@ -2569,6 +2596,8 @@
           setView(currentView);
           return;
         }
+        editedRow = e;
+        editedSnapshot = Object.assign({}, e);
         Object.assign(e, {
           type: entryDraft.type,
           amount,
@@ -2583,7 +2612,7 @@
         e.updatedAt = new Date().toISOString();
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(e);
       } else {
-        const row = {
+        addedRow = {
           id: Store.uid(),
           type: entryDraft.type,
           amount,
@@ -2593,11 +2622,11 @@
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
-        if (classification) row.classification = classification;
-        if (entryDraft.payMethod) row.payMethod = entryDraft.payMethod;
-        if (window.HouseholdSync) window.HouseholdSync.stampEntry(row);
-        state.entries.push(row);
-        if (window.HouseholdSync) window.HouseholdSync.note('add', catLabel(row.categoryId, state.lang));
+        if (classification) addedRow.classification = classification;
+        if (entryDraft.payMethod) addedRow.payMethod = entryDraft.payMethod;
+        if (window.HouseholdSync) window.HouseholdSync.stampEntry(addedRow);
+        state.entries.push(addedRow);
+        if (window.HouseholdSync) window.HouseholdSync.note('add', catLabel(addedRow.categoryId, state.lang));
       }
       state.lastCategory = state.lastCategory || {};
       state.lastCategory[entryDraft.type] = entryDraft.categoryId;
@@ -2606,7 +2635,24 @@
         state.classMemory[entryDraft.categoryId] = classification;
         state.classUpdatedAt = new Date().toISOString();
       }
-      if (!persist()) return;
+      if (!persist()) {
+        if (addedRow) {
+          const idx = state.entries.indexOf(addedRow);
+          if (idx >= 0) state.entries.splice(idx, 1);
+        }
+        if (editedRow && editedSnapshot) {
+          Object.keys(editedRow).forEach((key) => {
+            if (!(key in editedSnapshot)) delete editedRow[key];
+          });
+          Object.assign(editedRow, editedSnapshot);
+        }
+        if (prevLastCategory) state.lastCategory = prevLastCategory;
+        else delete state.lastCategory;
+        if (prevClassMemory) state.classMemory = prevClassMemory;
+        else delete state.classMemory;
+        state.classUpdatedAt = prevClassUpdatedAt;
+        return;
+      }
       toast(t('saved'));
       closeModal();
       setView(currentView === 'reports' ? 'home' : currentView);
@@ -3755,7 +3801,13 @@
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(entry);
         state.entries.push(entry);
       });
-      if (!persist()) return;
+      if (!persist()) {
+        entries.forEach((entry) => {
+          const idx = state.entries.indexOf(entry);
+          if (idx >= 0) state.entries.splice(idx, 1);
+        });
+        return;
+      }
       toast(t('importSummary').replace('{ok}', String(entries.length)).replace('{skip}', String(skipped)));
       closeModal();
       setView('history');
@@ -4252,8 +4304,16 @@
     $('#forms-print', root).addEventListener('click', () => {
       saveForms();
       document.body.classList.add('printing-forms');
+      let cleared = false;
+      const clearPrint = () => {
+        if (cleared) return;
+        cleared = true;
+        document.body.classList.remove('printing-forms');
+        window.removeEventListener('afterprint', clearPrint);
+      };
+      window.addEventListener('afterprint', clearPrint);
       window.print();
-      setTimeout(() => document.body.classList.remove('printing-forms'), 500);
+      setTimeout(clearPrint, 60000);
     });
   }
 
@@ -4263,6 +4323,7 @@
     if (location.hash && location.hash.includes('join=')) return;
     if ($('#household-join')) return;
     onboardStep = 0;
+    try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
     renderOnboard();
   }
 
@@ -4282,9 +4343,10 @@
       if (onboardStep > 0) {
         onboardStep -= 1;
         renderOnboard();
-      } else {
-        finishOnboard();
+        return;
       }
+      // Stay on the first step — do not mark onboarding complete.
+      try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
     });
     const homeAdd = $('#home-add');
     if (homeAdd) homeAdd.addEventListener('click', () => openEntryModal(null));
