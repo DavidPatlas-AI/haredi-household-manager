@@ -74,14 +74,20 @@
       if (field === 'maaser') state.maaserUpdatedAt = now;
       if (field === 'pocket') state.pocketUpdatedAt = now;
     }
-    const ok = Store.save(state);
+    const disk = Store.save(state);
     paintStorageBanner();
-    if (!ok) {
-      toast(t('saveFailed'));
-      return false;
-    }
-    if (window.HouseholdSync) window.HouseholdSync.schedule();
+    const kept = disk || !!(Store.isMemoryOnly && Store.isMemoryOnly());
+    if (!disk) toast(t('saveFailed'));
+    if (!kept) return false;
+    if (disk && window.HouseholdSync) window.HouseholdSync.schedule();
     return true;
+  }
+
+  function armOnboardHistory() {
+    try {
+      if (history.state && history.state.onboard) history.replaceState({ onboard: true, step: onboardStep }, '');
+      else history.pushState({ onboard: true, step: onboardStep }, '');
+    } catch (e) { /* ignore */ }
   }
 
   function storageGet(key) {
@@ -1688,6 +1694,9 @@
         if (!confirm(`${t('copyLastMonthConfirm')}\n\n${preview}${more}`)) return;
         const now = new Date().toISOString();
         const prevPlans = state.plans ? JSON.parse(JSON.stringify(state.plans)) : {};
+        const prevRecurring = state.recurring ? JSON.parse(JSON.stringify(state.recurring)) : [];
+        const prevHolidays = state.holidays ? JSON.parse(JSON.stringify(state.holidays)) : [];
+        const prevSetup = state.setup ? JSON.parse(JSON.stringify(state.setup)) : {};
         state.plans = state.plans || {};
         changes.forEach((row) => {
           const cat = window.catById && window.catById(row.categoryId);
@@ -1704,6 +1713,9 @@
         });
         if (!persist()) {
           state.plans = prevPlans;
+          state.recurring = prevRecurring;
+          state.holidays = prevHolidays;
+          state.setup = prevSetup;
           return;
         }
         toast(t('copyLastMonthDone').replace('{n}', String(changes.length)));
@@ -2104,7 +2116,7 @@
         closeModal();
         onboardStep = 0;
         setupDraft = null;
-        try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
+        armOnboardHistory();
         renderOnboard();
       });
     }
@@ -2125,7 +2137,7 @@
           yearly: Object.assign({}, answers.yearly || {}),
         };
         onboardStep = 1;
-        try { history.pushState({ onboard: true, step: 1 }, ''); } catch (e) { /* ignore */ }
+        armOnboardHistory();
         renderOnboard();
       });
     }
@@ -2596,6 +2608,7 @@
       const prevLastCategory = state.lastCategory ? Object.assign({}, state.lastCategory) : null;
       const prevClassMemory = state.classMemory ? Object.assign({}, state.classMemory) : null;
       const prevClassUpdatedAt = state.classUpdatedAt;
+      const prevActivity = state.activity ? state.activity.slice() : null;
       if (editId) {
         const e = state.entries.find((x) => x.id === editId);
         if (!e || e.deleted) {
@@ -2634,7 +2647,6 @@
         if (entryDraft.payMethod) addedRow.payMethod = entryDraft.payMethod;
         if (window.HouseholdSync) window.HouseholdSync.stampEntry(addedRow);
         state.entries.push(addedRow);
-        if (window.HouseholdSync) window.HouseholdSync.note('add', catLabel(addedRow.categoryId, state.lang));
       }
       state.lastCategory = state.lastCategory || {};
       state.lastCategory[entryDraft.type] = entryDraft.categoryId;
@@ -2643,6 +2655,7 @@
         state.classMemory[entryDraft.categoryId] = classification;
         state.classUpdatedAt = new Date().toISOString();
       }
+      if (addedRow && window.HouseholdSync) window.HouseholdSync.note('add', catLabel(addedRow.categoryId, state.lang));
       if (!persist()) {
         if (addedRow) {
           const idx = state.entries.indexOf(addedRow);
@@ -2659,6 +2672,8 @@
         if (prevClassMemory) state.classMemory = prevClassMemory;
         else delete state.classMemory;
         state.classUpdatedAt = prevClassUpdatedAt;
+        if (prevActivity) state.activity = prevActivity;
+        else delete state.activity;
         return;
       }
       toast(t('saved'));
@@ -3851,6 +3866,9 @@
       root.classList.add('hidden');
       root.innerHTML = '';
     }
+    try {
+      if (history.state && history.state.onboard) history.replaceState(null, '', location.pathname + location.search + location.hash);
+    } catch (e) { /* ignore */ }
   }
 
   function goalMonthly(goal) {
@@ -4353,7 +4371,7 @@
     if (location.hash && location.hash.includes('join=')) return;
     if ($('#household-join')) return;
     onboardStep = 0;
-    try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
+    armOnboardHistory();
     renderOnboard();
   }
 
@@ -4376,7 +4394,7 @@
         return;
       }
       // Stay on the first step — do not mark onboarding complete.
-      try { history.pushState({ onboard: true, step: 0 }, ''); } catch (e) { /* ignore */ }
+      armOnboardHistory();
     });
     const homeAdd = $('#home-add');
     if (homeAdd) homeAdd.addEventListener('click', () => openEntryModal(null));
