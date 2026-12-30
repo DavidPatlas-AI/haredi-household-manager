@@ -18,16 +18,17 @@
       categoryId: e.categoryId,
       amount: e.amount,
       note: e.note || '',
+      classification: e.classification || '',
     }));
   }
 
   function exportCsv(state, lang) {
     const rows = entriesToRows(state, lang);
-    const headers = ['date', 'type', 'category', 'categoryId', 'amount', 'note'];
+    const headers = ['date', 'type', 'category', 'categoryId', 'amount', 'note', 'classification'];
     const lines = [headers.join(',')];
     for (const r of rows) {
       lines.push(
-        [r.date, r.type, `"${String(r.category).replace(/"/g, '""')}"`, r.categoryId, r.amount, `"${String(r.note).replace(/"/g, '""')}"`].join(',')
+        [r.date, r.type, `"${String(r.category).replace(/"/g, '""')}"`, r.categoryId, r.amount, `"${String(r.note).replace(/"/g, '""')}"`, r.classification].join(',')
       );
     }
     const bom = '\uFEFF';

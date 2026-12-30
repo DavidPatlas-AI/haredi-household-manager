@@ -46,6 +46,16 @@
             </div>
           </div>
         </div>
+        <div class="panel mesila-panel">
+          <h2 data-i18n="mesilaWeighted">יתרה חודשית משוקללת</h2>
+          <p class="muted mesila-note" data-i18n="mesilaNoteYearly">בהוצאות שנתיות רושמים רק את התוספת מעבר להוצאה החודשית הרגילה</p>
+          <div class="kv"><span data-i18n="mesilaMonthly">יתרה חודשית</span><strong class="money" id="mesila-month" dir="ltr">₪0</strong></div>
+          <div class="kv"><span data-i18n="mesilaYearly">יתרה שנתית</span><strong class="money" id="mesila-year" dir="ltr">₪0</strong></div>
+          <div class="kv"><span data-i18n="mesilaWithDebt">כולל החזרי חובות</span><strong class="money" id="mesila-weighted" dir="ltr">₪0</strong></div>
+          <div class="kv"><span data-i18n="mesilaWithoutDebt">ללא החזרי חובות</span><strong class="money" id="mesila-weighted-nodebt" dir="ltr">₪0</strong></div>
+          <div class="kv"><span data-i18n="yearlyFund">הפרשה חודשית לקופה שנתית</span><strong class="money" id="mesila-fund-year" dir="ltr">₪0</strong></div>
+          <div class="kv"><span data-i18n="multiYearFund">הפרשה חודשית לקופה רב־שנתית</span><strong class="money" id="mesila-fund-multi" dir="ltr">₪0</strong></div>
+        </div>
         <div id="home-warnings" class="panel hidden" aria-live="polite"></div>
         <div class="panel">
           <h2 data-i18n="navHistory">היסטוריה</h2>
@@ -80,6 +90,10 @@
             <canvas id="chart-mom" aria-label="Month over month chart"></canvas>
             <div id="chart-mom-empty" class="empty hidden" data-i18n="emptyChart">אין נתונים</div>
           </div>
+        </div>
+        <div class="panel">
+          <h2 data-i18n="byClassification">פילוח לפי סיווג</h2>
+          <div id="class-report" class="stack"></div>
         </div>
       </section>
 

@@ -569,6 +569,29 @@ a {
   background: #fff;
 }
 
+.legacy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.mesila-panel h2 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+
+.mesila-note {
+  margin: 0 0 12px;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.money.pos { color: var(--income); }
+.money.neg { color: var(--expense); }
+
 .cat-option {
   width: 100%;
   text-align: start;

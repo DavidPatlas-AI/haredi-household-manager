@@ -22,16 +22,20 @@ Or open `index.html` directly in a browser (service worker needs http/https, not
 
 ## Features
 
-- Home: month balance, income/expenses, quick add (`+`)
+- Mesila (מסילה) category tree: monthly/yearly income and expenses, Hebrew labels from the forms, Russian translations; older category ids stay valid but hidden
+- Home: monthly balance, Mesila yearly + weighted balances (with/without debt repayments), yearly and multi-year fund set-asides
+- Quick add (`+`) with searchable, grouped category picker (~2 taps)
+- Planned vs actual per category; expense classification מצוה / חיוני / מועיל / מותרות with a report
+- Debts screen: loans/gemach/credit, overdue bills, other debts, assets vs liabilities
 - History: edit/delete, filter by month and category
-- Reports: category doughnut + month-over-month bars
+- Reports: category doughnut, month-over-month, classification breakdown
 - Ma'aser calculator (10% / chomesh 20%)
-- Holiday budgets (planned vs actual)
-- Gemach loans and repayments
-- Savings goals, monthly category limits, recurring expenses
+- Holiday budgets, gemach loans, savings goals, monthly limits, recurring expenses
 - Hebrew calendar month via `Intl` (offline)
-- Backup/restore JSON; CSV and Excel import/export
+- Backup/restore JSON (v1 and v2); CSV and Excel import/export with duplicate detection
 - PWA: `manifest.webmanifest` + `sw.js` for install/offline
+
+Category source notes: `data/mesila-structure.md`, `data/mesila-categories.json`.
 
 ## Languages
 

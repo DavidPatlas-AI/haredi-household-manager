@@ -13,12 +13,16 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   function blankDraft(type = 'expense') {
+    const first = (window.activeCategories && window.activeCategories(type)[0])
+      || window.BUDGET_CATEGORIES.find((c) => c.type === type)
+      || window.BUDGET_CATEGORIES[0];
     return {
       type,
       amount: '',
-      categoryId: type === 'income' ? 'inc-salary-father' : 'exp-food-other',
+      categoryId: first ? first.id : '',
       date: todayISO(),
       note: '',
+      classification: '',
     };
   }
 
@@ -143,12 +147,28 @@
     return Store.entriesForMonth(state, ym).sort((a, b) => (a.date < b.date ? 1 : -1));
   }
 
+  function classLabel(id) {
+    if (!id) return '';
+    const row = (window.EXPENSE_CLASSES || []).find((c) => c.id === id);
+    if (!row) return id;
+    return state.lang === 'ru' ? row.ru : row.he;
+  }
+
+  function paintMoneyEl(el, value) {
+    if (!el) return;
+    el.textContent = moneyText(value);
+    el.classList.toggle('pos', value >= 0);
+    el.classList.toggle('neg', value < 0);
+  }
+
   function renderHome() {
     const ym = currentYM();
+    const year = String(new Date().getFullYear());
     const entries = monthEntries(ym);
-    const income = Store.sumByType(entries, 'income');
-    const expenses = Store.sumByType(entries, 'expense');
-    const balance = income - expenses;
+    const m = Store.mesilaBalances(state, ym, year);
+    const income = m.monthlyIncome;
+    const expenses = m.monthlyExpenseAll;
+    const balance = m.monthlyBalance;
     $('#home-month').textContent = gregorianMonthLabel(ym);
     $('#home-hebrew').textContent = hebrewMonthLabel(new Date());
     const bal = $('#home-balance');
@@ -157,6 +177,12 @@
     bal.classList.toggle('neg', balance < 0);
     $('#home-income').textContent = moneyText(income);
     $('#home-expenses').textContent = moneyText(expenses);
+    paintMoneyEl($('#mesila-month'), m.monthlyBalance);
+    paintMoneyEl($('#mesila-year'), m.yearlyBalance);
+    paintMoneyEl($('#mesila-weighted'), m.weightedMonth);
+    paintMoneyEl($('#mesila-weighted-nodebt'), m.weightedMonthNoDebt);
+    paintMoneyEl($('#mesila-fund-year'), m.funds.yearlyMonthly);
+    paintMoneyEl($('#mesila-fund-multi'), m.funds.multiYearMonthly);
 
     const warnings = [];
     Object.entries(state.limits || {}).forEach(([catId, limit]) => {
@@ -185,10 +211,11 @@
 
   function entryCard(e) {
     const typeClass = e.type === 'income' ? 'income' : 'expense';
+    const classBit = e.type === 'expense' && e.classification ? ` · ${classLabel(e.classification)}` : '';
     return `<article class="entry-item" data-id="${escapeHtml(e.id)}">
       <div class="meta">
         <div class="title">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
-        <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
+        <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}${escapeHtml(classBit)}</div>
       </div>
       <div class="amt ${typeClass}">${signedMoney(e.type, e.amount)}</div>
       <div class="entry-actions">
@@ -324,6 +351,31 @@
         },
       });
     }
+
+    const classBox = $('#class-report');
+    if (classBox) {
+      const summary = Store.classificationSummary(state, ym);
+      const rows = [
+        ['mitzvah', t('classMitzvah')],
+        ['essential', t('classEssential')],
+        ['useful', t('classUseful')],
+        ['luxury', t('classLuxury')],
+        ['unset', t('classUnset')],
+      ];
+      const total = rows.reduce((s, [k]) => s + Number(summary[k] || 0), 0);
+      if (!total) {
+        classBox.innerHTML = `<div class="empty">${t('emptyChart')}</div>`;
+      } else {
+        classBox.innerHTML = rows
+          .map(([k, label]) => {
+            const v = Number(summary[k] || 0);
+            const pct = total ? Math.round((v / total) * 100) : 0;
+            return `<div class="kv"><span>${escapeHtml(label)}</span><strong class="money" dir="ltr">${moneyText(v)} · ${pct}%</strong></div>
+              <div class="progress"><span style="width:${pct}%"></span></div>`;
+          })
+          .join('');
+      }
+    }
   }
 
   function palette(n) {
@@ -337,6 +389,9 @@
     const box = $('#more-grid');
     const tools = [
       { id: 'maaser', title: t('maaserTitle'), sub: '10% / 20%' },
+      { id: 'plans', title: t('plansTitle'), sub: t('planned') + ' / ' + t('actual') },
+      { id: 'funds', title: t('fundsTitle'), sub: t('yearlyFund') },
+      { id: 'debts', title: t('debtsTitle'), sub: t('netWorth') },
       { id: 'holidays', title: t('holidaysTitle'), sub: t('planned') + ' / ' + t('actual') },
       { id: 'gemach', title: t('gemachTitle'), sub: t('gemachOwed') + ' / ' + t('gemachLent') },
       { id: 'goals', title: t('goalsTitle'), sub: t('progress') },
@@ -365,6 +420,18 @@
       title.textContent = t('maaserTitle');
       body.innerHTML = renderMaaser();
       bindMaaser(body);
+    } else if (id === 'plans') {
+      title.textContent = t('plansTitle');
+      body.innerHTML = renderPlans();
+      bindPlans(body);
+    } else if (id === 'funds') {
+      title.textContent = t('fundsTitle');
+      body.innerHTML = renderFunds();
+      bindFunds(body);
+    } else if (id === 'debts') {
+      title.textContent = t('debtsTitle');
+      body.innerHTML = renderDebts();
+      bindDebts(body);
     } else if (id === 'holidays') {
       title.textContent = t('holidaysTitle');
       body.innerHTML = renderHolidays();
@@ -660,9 +727,254 @@
   }
 
   function categoryOptions(type) {
-    return window.BUDGET_CATEGORIES.filter((c) => !type || c.type === type)
-      .map((c) => `<option value="${c.id}">${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</option>`)
+    const list = (window.categoriesForPicker || ((t) => window.BUDGET_CATEGORIES.filter((c) => !t || c.type === t)))(type, false);
+    return list.map((c) => `<option value="${c.id}">${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</option>`).join('');
+  }
+
+  function urgencyLabel(n) {
+    const row = (window.DEBT_URGENCY || []).find((u) => u.id === Number(n));
+    if (!row) return String(n);
+    return state.lang === 'ru' ? row.ru : row.he;
+  }
+
+  function renderFunds() {
+    const funds = state.funds || { yearlyMonthly: 0, multiYearMonthly: 0 };
+    return `
+      <form id="funds-form" class="stack">
+        <div class="field"><label>${t('yearlyFund')}</label>
+          <input name="yearlyMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.yearlyMonthly || 0))}" /></div>
+        <div class="field"><label>${t('multiYearFund')}</label>
+          <input name="multiYearMonthly" type="number" min="0" step="0.01" value="${escapeHtml(String(funds.multiYearMonthly || 0))}" /></div>
+        <p class="muted">${t('mesilaNoteYearly')}</p>
+        <button type="submit" class="btn primary block">${t('save')}</button>
+      </form>`;
+  }
+
+  function bindFunds(root) {
+    $('#funds-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      state.funds = {
+        yearlyMonthly: Math.max(0, Number(fd.get('yearlyMonthly')) || 0),
+        multiYearMonthly: Math.max(0, Number(fd.get('multiYearMonthly')) || 0),
+      };
+      persist();
+      toast(t('saved'));
+      openMorePanel('funds');
+    });
+  }
+
+  function renderPlans() {
+    const ym = currentYM();
+    const year = String(new Date().getFullYear());
+    const rows = Store.plannedVsActual(state, ym, year);
+    const catOpts = categoryOptions('expense');
+    return `
+      <form id="plan-form" class="panel" style="box-shadow:none;margin:0 0 12px">
+        <div class="field"><label>${t('category')}</label><select name="categoryId" required>${catOpts}</select></div>
+        <div class="field"><label>${t('frequency')}</label>
+          <select name="frequency"><option value="monthly">${t('freqMonthly')}</option><option value="yearly">${t('freqYearly')}</option></select></div>
+        <div class="field"><label>${t('planned')}</label><input name="amount" type="number" min="0.01" step="0.01" required /></div>
+        <button type="submit" class="btn primary block">${t('save')}</button>
+      </form>
+      <div class="stack">${rows.map((r) => `
+        <div class="panel" style="box-shadow:none;margin:0" data-plan="${escapeHtml(r.categoryId)}">
+          <div class="row-between"><strong>${escapeHtml(catLabel(r.categoryId, state.lang))}</strong>
+            <span class="badge">${r.frequency === 'yearly' ? t('freqYearly') : t('freqMonthly')}</span></div>
+          <div class="kv"><span>${t('planned')}</span><strong class="money" dir="ltr">${moneyText(r.planned)}</strong></div>
+          <div class="kv"><span>${t('actual')}</span><strong class="money" dir="ltr">${moneyText(r.actual)}</strong></div>
+          <div class="kv"><span>${t('remaining')}</span><strong class="money" dir="ltr">${moneyText(r.remaining)}</strong></div>
+          <div class="progress ${r.actual > r.planned ? 'warn' : ''}"><span style="width:${r.planned ? Math.min(100, Math.round((r.actual / r.planned) * 100)) : 0}%"></span></div>
+          <button type="button" class="btn danger" data-del-plan="${escapeHtml(r.categoryId)}" style="margin-top:8px">${t('delete')}</button>
+        </div>`).join('') || `<div class="empty muted">${t('noEntries')}</div>`}</div>`;
+  }
+
+  function bindPlans(root) {
+    $('#plan-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const categoryId = String(fd.get('categoryId'));
+      const amount = Number(fd.get('amount'));
+      if (!(amount > 0) || !categoryId) {
+        toast(t('required'));
+        return;
+      }
+      state.plans = state.plans || {};
+      state.plans[categoryId] = {
+        amount,
+        frequency: fd.get('frequency') === 'yearly' ? 'yearly' : 'monthly',
+      };
+      persist();
+      toast(t('saved'));
+      openMorePanel('plans');
+    });
+    root.querySelectorAll('[data-del-plan]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-plan');
+        if (state.plans) delete state.plans[id];
+        persist();
+        openMorePanel('plans');
+      });
+    });
+  }
+
+  function renderDebts() {
+    const m = Store.mesilaBalances(state, currentYM(), String(new Date().getFullYear()));
+    const urgencyOpts = (window.DEBT_URGENCY || [])
+      .map((u) => `<option value="${u.id}">${escapeHtml(state.lang === 'ru' ? u.ru : u.he)}</option>`)
       .join('');
+    const debtCards = (state.debts || [])
+      .map((d) => `
+        <div class="panel" style="box-shadow:none;margin:0" data-debt="${escapeHtml(d.id)}">
+          <div class="row-between"><strong>${escapeHtml(d.name)}</strong><span class="badge">${escapeHtml(urgencyLabel(d.urgency))}</span></div>
+          <div class="kv"><span>${t('debtKind')}</span><strong>${escapeHtml(d.kind)}</strong></div>
+          <div class="kv"><span>${t('debtBalance')}</span><strong class="money" dir="ltr">${moneyText(d.balance)}</strong></div>
+          <div class="kv"><span>${t('debtMonthly')}</span><strong class="money" dir="ltr">${moneyText(d.monthly)}</strong></div>
+          <button type="button" class="btn danger" data-del-debt="${escapeHtml(d.id)}" style="margin-top:8px">${t('delete')}</button>
+        </div>`)
+      .join('') || `<div class="empty muted">${t('noEntries')}</div>`;
+    const assetCards = (state.assets || [])
+      .map((a) => `
+        <div class="panel" style="box-shadow:none;margin:0" data-asset="${escapeHtml(a.id)}">
+          <div class="row-between"><strong>${escapeHtml(a.name)}</strong><strong class="money" dir="ltr">${moneyText(a.value)}</strong></div>
+          <button type="button" class="btn danger" data-del-asset="${escapeHtml(a.id)}" style="margin-top:8px">${t('delete')}</button>
+        </div>`)
+      .join('') || `<div class="empty muted">${t('noEntries')}</div>`;
+    const recvCards = (state.receivables || [])
+      .map((r) => `
+        <div class="panel" style="box-shadow:none;margin:0" data-recv="${escapeHtml(r.id)}">
+          <div class="row-between"><strong>${escapeHtml(r.name)}</strong><strong class="money" dir="ltr">${moneyText(r.amount)}</strong></div>
+          <button type="button" class="btn danger" data-del-recv="${escapeHtml(r.id)}" style="margin-top:8px">${t('delete')}</button>
+        </div>`)
+      .join('') || `<div class="empty muted">${t('noEntries')}</div>`;
+    return `
+      <div class="panel" style="box-shadow:none;margin:0 0 12px">
+        <div class="kv"><span>${t('assetsTitle')}</span><strong class="money" dir="ltr">${moneyText(m.assetsTotal)}</strong></div>
+        <div class="kv"><span>${t('liabilitiesTitle')}</span><strong class="money" dir="ltr">${moneyText(m.liabilitiesTotal)}</strong></div>
+        <div class="kv"><span>${t('netWorth')}</span><strong class="money" dir="ltr">${moneyText(m.netWorth)}</strong></div>
+        <div class="field" style="margin-top:10px"><label>${t('mortgageBalance')}</label>
+          <input id="mortgage-balance" type="number" min="0" step="0.01" value="${escapeHtml(String(state.mortgageBalance || 0))}" /></div>
+        <button type="button" class="btn primary block" id="save-mortgage">${t('save')}</button>
+      </div>
+      <h3>${t('debtLoans')} / ${t('debtOverdue')} / ${t('debtOther')}</h3>
+      <form id="debt-form" class="panel" style="box-shadow:none;margin:0 0 12px">
+        <div class="field"><label>${t('debtKind')}</label>
+          <select name="kind"><option value="loan">${t('debtLoans')}</option><option value="overdue">${t('debtOverdue')}</option><option value="other">${t('debtOther')}</option></select></div>
+        <div class="field"><label>${t('debtName')}</label><input name="name" required /></div>
+        <div class="field"><label>${t('debtOriginal')}</label><input name="original" type="number" min="0" step="0.01" /></div>
+        <div class="field"><label>${t('debtBalance')}</label><input name="balance" type="number" min="0" step="0.01" required /></div>
+        <div class="field"><label>${t('debtMonthly')}</label><input name="monthly" type="number" min="0" step="0.01" /></div>
+        <div class="field"><label>${t('debtRemaining')}</label><input name="remainingPayments" type="number" min="0" step="1" /></div>
+        <div class="field"><label>${t('debtUrgency')}</label><select name="urgency">${urgencyOpts}</select></div>
+        <div class="field"><label>${t('noteShort')}</label><input name="note" /></div>
+        <button type="submit" class="btn primary block">${t('addDebt')}</button>
+      </form>
+      <div class="stack" style="margin-bottom:16px">${debtCards}</div>
+      <h3>${t('assetsTitle')}</h3>
+      <form id="asset-form" class="panel" style="box-shadow:none;margin:0 0 12px">
+        <div class="field"><label>${t('debtName')}</label><input name="name" required /></div>
+        <div class="field"><label>${t('assetValue')}</label><input name="value" type="number" min="0" step="0.01" required /></div>
+        <button type="submit" class="btn primary block">${t('addAsset')}</button>
+      </form>
+      <div class="stack" style="margin-bottom:16px">${assetCards}</div>
+      <h3>${t('receivablesTitle')}</h3>
+      <form id="recv-form" class="panel" style="box-shadow:none;margin:0 0 12px">
+        <div class="field"><label>${t('person')}</label><input name="name" required /></div>
+        <div class="field"><label>${t('amount')}</label><input name="amount" type="number" min="0" step="0.01" required /></div>
+        <button type="submit" class="btn primary block">${t('addReceivable')}</button>
+      </form>
+      <div class="stack">${recvCards}</div>`;
+  }
+
+  function bindDebts(root) {
+    const saveMortgage = $('#save-mortgage', root);
+    if (saveMortgage) {
+      saveMortgage.addEventListener('click', () => {
+        state.mortgageBalance = Math.max(0, Number($('#mortgage-balance', root).value) || 0);
+        persist();
+        toast(t('saved'));
+        openMorePanel('debts');
+      });
+    }
+    $('#debt-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const balance = Number(fd.get('balance'));
+      if (!(balance >= 0) || !fd.get('name')) {
+        toast(t('required'));
+        return;
+      }
+      state.debts = state.debts || [];
+      state.debts.push({
+        id: Store.uid(),
+        kind: String(fd.get('kind') || 'loan'),
+        name: String(fd.get('name') || ''),
+        original: Number(fd.get('original')) || 0,
+        balance,
+        monthly: Number(fd.get('monthly')) || 0,
+        remainingPayments: Number(fd.get('remainingPayments')) || 0,
+        urgency: Number(fd.get('urgency')) || 3,
+        note: String(fd.get('note') || ''),
+        dueDate: '',
+      });
+      persist();
+      toast(t('saved'));
+      openMorePanel('debts');
+    });
+    $('#asset-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      state.assets = state.assets || [];
+      state.assets.push({
+        id: Store.uid(),
+        name: String(fd.get('name') || ''),
+        value: Number(fd.get('value')) || 0,
+        exitPoint: '',
+        note: '',
+      });
+      persist();
+      toast(t('saved'));
+      openMorePanel('debts');
+    });
+    $('#recv-form', root).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      state.receivables = state.receivables || [];
+      state.receivables.push({
+        id: Store.uid(),
+        name: String(fd.get('name') || ''),
+        amount: Number(fd.get('amount')) || 0,
+        dueDate: '',
+        note: '',
+      });
+      persist();
+      toast(t('saved'));
+      openMorePanel('debts');
+    });
+    root.querySelectorAll('[data-del-debt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-debt');
+        state.debts = (state.debts || []).filter((d) => d.id !== id);
+        persist();
+        openMorePanel('debts');
+      });
+    });
+    root.querySelectorAll('[data-del-asset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-asset');
+        state.assets = (state.assets || []).filter((a) => a.id !== id);
+        persist();
+        openMorePanel('debts');
+      });
+    });
+    root.querySelectorAll('[data-del-recv]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-del-recv');
+        state.receivables = (state.receivables || []).filter((r) => r.id !== id);
+        persist();
+        openMorePanel('debts');
+      });
+    });
   }
 
   function bindRecurring(root) {
@@ -822,6 +1134,7 @@
         categoryId: e.categoryId,
         date: e.date,
         note: e.note || '',
+        classification: e.classification || '',
       };
     } else {
       entryDraft = blankDraft('expense');
@@ -848,7 +1161,15 @@
       <div class="field">
         <label for="entry-cat-search">${t('category')}</label>
         <input id="entry-cat-search" type="search" placeholder="${t('search')}" />
+        <label class="legacy-toggle"><input type="checkbox" id="entry-show-legacy" /> ${t('showLegacyCats')}</label>
         <div class="cat-picker" id="entry-cat-list" role="listbox" aria-label="${t('category')}"></div>
+      </div>
+      <div class="field" id="entry-class-field" style="${entryDraft.type === 'expense' ? '' : 'display:none'}">
+        <label for="entry-class">${t('classification')}</label>
+        <select id="entry-class">
+          <option value="">${t('classNone')}</option>
+          ${(window.EXPENSE_CLASSES || []).map((c) => `<option value="${c.id}" ${entryDraft.classification === c.id ? 'selected' : ''}>${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</option>`).join('')}
+        </select>
       </div>
       <div class="field">
         <label for="entry-date">${t('date')}</label>
@@ -868,9 +1189,15 @@
     const list = $('#entry-cat-list', root);
     const search = $('#entry-cat-search', root);
 
+    const legacyToggle = $('#entry-show-legacy', root);
+    const classField = $('#entry-class-field', root);
+    const classSel = $('#entry-class', root);
+
     function paintCats() {
       const q = (search.value || '').trim().toLowerCase();
-      const cats = window.BUDGET_CATEGORIES.filter((c) => c.type === entryDraft.type);
+      const includeLegacy = !!(legacyToggle && legacyToggle.checked) || !!q;
+      const picker = window.categoriesForPicker || ((typ, leg) => window.BUDGET_CATEGORIES.filter((c) => c.type === typ && (leg || !c.legacy)));
+      const cats = picker(entryDraft.type, includeLegacy);
       const groups = {};
       cats.forEach((c) => {
         if (q) {
@@ -880,7 +1207,12 @@
         groups[c.group] = groups[c.group] || [];
         groups[c.group].push(c);
       });
-      list.innerHTML = Object.keys(groups)
+      const order = Object.keys(groups).sort((a, b) => {
+        const la = a.startsWith('legacy') ? 1 : 0;
+        const lb = b.startsWith('legacy') ? 1 : 0;
+        return la - lb || a.localeCompare(b);
+      });
+      list.innerHTML = order
         .map((g) => {
           const gLabel = window.CATEGORY_GROUPS[g] ? (state.lang === 'ru' ? window.CATEGORY_GROUPS[g].ru : window.CATEGORY_GROUPS[g].he) : g;
           return `<div class="group-label">${escapeHtml(gLabel)}</div>${groups[g]
@@ -901,23 +1233,35 @@
       });
     }
 
+    function syncClassVisibility() {
+      if (classField) classField.style.display = entryDraft.type === 'expense' ? '' : 'none';
+      if (entryDraft.type !== 'expense' && classSel) classSel.value = '';
+    }
+
     root.querySelectorAll('#entry-type [data-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.type === entryDraft.type) return;
         entryDraft.type = btn.dataset.type;
-        const first = window.BUDGET_CATEGORIES.find((c) => c.type === entryDraft.type);
-        entryDraft.categoryId = first.id;
+        const first = (window.activeCategories && window.activeCategories(entryDraft.type)[0])
+          || window.BUDGET_CATEGORIES.find((c) => c.type === entryDraft.type);
+        entryDraft.categoryId = first ? first.id : '';
+        entryDraft.classification = '';
         root.querySelectorAll('#entry-type [data-type]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.type === entryDraft.type ? 'true' : 'false'));
+        if (classSel) classSel.value = '';
+        syncClassVisibility();
         paintCats();
       });
     });
     search.addEventListener('input', paintCats);
+    if (legacyToggle) legacyToggle.addEventListener('change', paintCats);
+    syncClassVisibility();
     paintCats();
 
     $('#save-entry', root).addEventListener('click', () => {
       const amount = Number($('#entry-amount', root).value);
       const date = $('#entry-date', root).value || todayISO();
       const note = $('#entry-note', root).value || '';
+      const classification = entryDraft.type === 'expense' && classSel ? classSel.value || '' : '';
       if (!entryDraft.categoryId || Number.isNaN(amount)) {
         toast(t('required'));
         return;
@@ -928,9 +1272,17 @@
       }
       if (editId) {
         const e = state.entries.find((x) => x.id === editId);
-        Object.assign(e, { type: entryDraft.type, amount, categoryId: entryDraft.categoryId, date, note });
+        Object.assign(e, {
+          type: entryDraft.type,
+          amount,
+          categoryId: entryDraft.categoryId,
+          date,
+          note,
+          classification: classification || undefined,
+        });
+        if (!classification) delete e.classification;
       } else {
-        state.entries.push({
+        const row = {
           id: Store.uid(),
           type: entryDraft.type,
           amount,
@@ -938,7 +1290,9 @@
           date,
           note,
           createdAt: new Date().toISOString(),
-        });
+        };
+        if (classification) row.classification = classification;
+        state.entries.push(row);
       }
       persist();
       toast(t('saved'));
