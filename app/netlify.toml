@@ -1,0 +1,28 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Used when the Netlify base directory is this folder.
+# Functions directory: netlify/functions (this folder holds household.mjs).
+[build]
+  publish = "dist"
+  command = "npm install --omit=dev && node scripts/publish-static.mjs"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"
