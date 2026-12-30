@@ -1664,6 +1664,10 @@ button,
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+  }
+
   body.printing-forms > :not(.print-root) {
     display: none !important;
   }
@@ -1713,10 +1717,11 @@ button,
   }
 
   body.printing-forms .printable-form {
-    break-inside: auto;
-    page-break-inside: auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
     border: 1px solid #000;
     margin-bottom: 16px;
+    padding: 8px;
   }
 }
 
