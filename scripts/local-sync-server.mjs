@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'app');
@@ -59,6 +59,35 @@ function memberOf(row, memberId, token) {
   return (row.members || []).find((m) => m.id === memberId && safeEqual(m.tokenHash, tokenHash)) || null;
 }
 
+function nextEtag() {
+  return `"${randomBytes(8).toString('hex')}"`;
+}
+
+function conflictBody(row) {
+  return {
+    ok: false,
+    error: 'conflict',
+    epoch: row.epoch,
+    rev: row.rev,
+    blob: row.blob,
+    memberIds: (row.members || []).map((m) => m.id),
+    creatorId: row.creatorId,
+  };
+}
+
+function getRow(id) {
+  const entry = households.get(id);
+  if (!entry) return null;
+  return { row: structuredClone(entry.row), etag: entry.etag };
+}
+
+function saveIfMatch(id, row, etag) {
+  const current = households.get(id);
+  if (!current || current.etag !== etag) return false;
+  households.set(id, { row: structuredClone(row), etag: nextEtag() });
+  return true;
+}
+
 async function handleApi(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'method' });
   let body;
@@ -69,7 +98,7 @@ async function handleApi(req, res) {
 
   if (op === 'create') {
     if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
-    if (households.has(householdId)) return send(res, 200, { ok: false, error: 'exists' });
+    if (households.has(householdId)) return send(res, 409, { ok: false, error: 'exists' });
     const row = {
       householdId,
       inviteHash: body.inviteHash,
@@ -80,81 +109,106 @@ async function handleApi(req, res) {
       blob: String(body.blob || ''),
       updatedAt: new Date().toISOString(),
     };
-    households.set(householdId, row);
+    households.set(householdId, { row, etag: nextEtag() });
     return send(res, 200, { ok: true, epoch: 1, rev: 1 });
   }
 
-  const row = households.get(householdId);
-  if (!row) return send(res, 200, { ok: false, error: 'missing' });
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const loaded = getRow(householdId);
+    if (!loaded) return send(res, 404, { ok: false, error: 'missing' });
+    const row = loaded.row;
 
-  if (op === 'invite') {
-    if (!safeEqual(row.inviteHash, body.inviteHash)) return send(res, 200, { ok: false, error: 'invite' });
-    return send(res, 200, { ok: true, epoch: row.epoch, memberCount: row.members.length });
-  }
+    if (op === 'invite') {
+      if (!safeEqual(row.inviteHash, body.inviteHash)) return send(res, 200, { ok: false, error: 'invite' });
+      return send(res, 200, { ok: true, epoch: row.epoch, memberCount: row.members.length });
+    }
 
-  if (op === 'join') {
-    if (!safeEqual(row.inviteHash, body.inviteHash)) return send(res, 200, { ok: false, error: 'invite' });
-    if (!row.members.some((m) => m.id === body.memberId)) {
-      row.members.push({ id: body.memberId, tokenHash: sha256(body.token), joinedAt: new Date().toISOString() });
+    if (op === 'join') {
+      if (!safeEqual(row.inviteHash, body.inviteHash)) return send(res, 200, { ok: false, error: 'invite' });
+      if (!row.members.some((m) => m.id === body.memberId)) {
+        row.members.push({ id: body.memberId, tokenHash: sha256(body.token), joinedAt: new Date().toISOString() });
+        row.rev = Number(row.rev || 0) + 1;
+        row.updatedAt = new Date().toISOString();
+        if (!saveIfMatch(householdId, row, loaded.etag)) continue;
+      }
+      return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
+    }
+
+    const member = memberOf(row, String(body.memberId || ''), String(body.token || ''));
+    if (!member) return send(res, 200, { ok: false, error: 'auth' });
+
+    if (op === 'pull') {
+      return send(res, 200, {
+        ok: true,
+        epoch: row.epoch,
+        rev: row.rev,
+        blob: row.blob,
+        creatorId: row.creatorId,
+        memberIds: row.members.map((m) => m.id),
+      });
+    }
+
+    if (op === 'push') {
+      if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
+      if (Number(body.epoch) !== Number(row.epoch)) {
+        return send(res, 409, {
+          ok: false,
+          error: 'epoch',
+          epoch: row.epoch,
+          rev: row.rev,
+          blob: row.blob,
+          memberIds: row.members.map((m) => m.id),
+          creatorId: row.creatorId,
+        });
+      }
+      if (Number(body.baseRev) !== Number(row.rev)) {
+        return send(res, 409, conflictBody(row));
+      }
+      const nextRev = Number(row.rev || 0) + 1;
+      row.blob = String(body.blob || '');
+      row.rev = nextRev;
+      row.updatedAt = new Date().toISOString();
+      if (!saveIfMatch(householdId, row, loaded.etag)) continue;
+      return send(res, 200, { ok: true, epoch: row.epoch, rev: nextRev });
+    }
+
+    if (op === 'rotate') {
+      if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
+      if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
+      row.inviteHash = body.inviteHash;
+      row.epoch += 1;
+      row.rev += 1;
+      row.blob = String(body.blob || '');
+      row.members = [member];
+      row.updatedAt = new Date().toISOString();
+      if (!saveIfMatch(householdId, row, loaded.etag)) continue;
+      return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev });
+    }
+
+    if (op === 'revoke') {
+      if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
+      row.members = row.members.filter((m) => m.id !== body.revokeId);
       row.rev = Number(row.rev || 0) + 1;
+      row.updatedAt = new Date().toISOString();
+      if (!saveIfMatch(householdId, row, loaded.etag)) continue;
+      return send(res, 200, { ok: true, memberIds: row.members.map((m) => m.id) });
     }
-    return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev, blob: row.blob, creatorId: row.creatorId });
-  }
 
-  const member = memberOf(row, String(body.memberId || ''), String(body.token || ''));
-  if (!member) return send(res, 200, { ok: false, error: 'auth' });
-
-  if (op === 'pull') {
-    return send(res, 200, {
-      ok: true,
-      epoch: row.epoch,
-      rev: row.rev,
-      blob: row.blob,
-      creatorId: row.creatorId,
-      memberIds: row.members.map((m) => m.id),
-    });
-  }
-
-  if (op === 'push') {
-    if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
-    if (Number(body.epoch) !== Number(row.epoch)) {
-      return send(res, 200, { ok: false, error: 'epoch', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: row.members.map((m) => m.id) });
+    if (op === 'leave') {
+      if (member.id === row.creatorId) return send(res, 400, { error: 'creator-leave' });
+      row.members = row.members.filter((m) => m.id !== member.id);
+      row.rev = Number(row.rev || 0) + 1;
+      row.updatedAt = new Date().toISOString();
+      if (!saveIfMatch(householdId, row, loaded.etag)) continue;
+      return send(res, 200, { ok: true });
     }
-    if (Number(body.baseRev) !== Number(row.rev)) {
-      return send(res, 200, { ok: false, error: 'conflict', epoch: row.epoch, rev: row.rev, blob: row.blob, memberIds: row.members.map((m) => m.id) });
-    }
-    row.blob = String(body.blob || '');
-    row.rev += 1;
-    row.updatedAt = new Date().toISOString();
-    return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev });
+
+    return send(res, 400, { error: 'op' });
   }
 
-  if (op === 'rotate') {
-    if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
-    if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
-    row.inviteHash = body.inviteHash;
-    row.epoch += 1;
-    row.rev += 1;
-    row.blob = String(body.blob || '');
-    row.members = [member];
-    return send(res, 200, { ok: true, epoch: row.epoch, rev: row.rev });
-  }
-
-  if (op === 'revoke') {
-    if (member.id !== row.creatorId) return send(res, 200, { ok: false, error: 'creator' });
-    row.members = row.members.filter((m) => m.id !== body.revokeId);
-    row.rev = Number(row.rev || 0) + 1;
-    return send(res, 200, { ok: true, memberIds: row.members.map((m) => m.id) });
-  }
-
-  if (op === 'leave') {
-    if (member.id === row.creatorId) return send(res, 400, { error: 'creator-leave' });
-    row.members = row.members.filter((m) => m.id !== member.id);
-    row.rev = Number(row.rev || 0) + 1;
-    return send(res, 200, { ok: true });
-  }
-
-  return send(res, 400, { error: 'op' });
+  const latest = getRow(householdId);
+  if (!latest) return send(res, 404, { ok: false, error: 'missing' });
+  return send(res, 409, conflictBody(latest.row));
 }
 
 const server = createServer(async (req, res) => {

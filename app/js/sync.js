@@ -11,6 +11,7 @@
   let failCount = 0;
   let backoffUntil = 0;
   let sessionGen = 0;
+  const pendingLocalIds = new Set();
   const listeners = [];
 
   function loadSession() {
@@ -146,6 +147,57 @@
     let data = {};
     try { data = await res.json(); } catch (e) { data = {}; }
     return { status: res.status, data };
+  }
+
+  function isConflict(res) {
+    if (!res) return false;
+    if (res.status === 409) return true;
+    const err = res.data && res.data.error;
+    return err === 'conflict' || err === 'epoch';
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function trackLocalEntry(entry) {
+    if (entry && entry.id) pendingLocalIds.add(String(entry.id));
+  }
+
+  function missingPendingIds(state) {
+    const have = new Set((state && state.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    const missing = [];
+    pendingLocalIds.forEach((id) => {
+      if (!have.has(id)) missing.push(id);
+    });
+    return missing;
+  }
+
+  function clearPendingConfirmed(state) {
+    const have = new Set((state && state.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    Array.from(pendingLocalIds).forEach((id) => {
+      if (have.has(id)) pendingLocalIds.delete(id);
+    });
+  }
+
+  function applyRemotePayload(payload) {
+    if (!payload || !payload.blob) return null;
+    return decryptState(session.key, payload.blob).then((remote) => {
+      const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
+      const allowed = Array.isArray(payload.memberIds) ? new Set(payload.memberIds) : null;
+      if (allowed) {
+        const now = new Date().toISOString();
+        merged.members = (merged.members || []).map((member) => {
+          if (allowed.has(member.id) || member.deleted) return member;
+          return Object.assign({}, member, { deleted: true, updatedAt: now });
+        });
+      }
+      applyMerged(merged);
+      if (payload.rev != null) session.rev = payload.rev;
+      if (payload.epoch != null) session.epoch = payload.epoch;
+      if (payload.creatorId) session.creator = payload.creatorId === session.memberId;
+      return session.rev;
+    });
   }
 
   function inviteUrl(parts) {
@@ -327,20 +379,8 @@
       emit();
       throw new Error('rekey');
     }
-    const remote = await decryptState(session.key, res.data.blob);
-    const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
-    const allowed = Array.isArray(res.data.memberIds) ? new Set(res.data.memberIds) : null;
-    if (allowed) {
-      const now = new Date().toISOString();
-      merged.members = (merged.members || []).map((member) => {
-        if (allowed.has(member.id) || member.deleted) return member;
-        return Object.assign({}, member, { deleted: true, updatedAt: now });
-      });
-    }
-    applyMerged(merged);
-    session.rev = res.data.rev;
-    session.creator = res.data.creatorId === session.memberId;
-    return res.data.rev;
+    await applyRemotePayload(res.data);
+    return Number(res.data.rev);
   }
 
   async function pushMerged(baseRev) {
@@ -355,6 +395,73 @@
       blob,
     });
     return res;
+  }
+
+  async function pushWithConflicts(startRev) {
+    let rev = Number(startRev);
+    let pushed = await pushMerged(rev);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (pushed.status === 200 && pushed.data && pushed.data.ok === true && Number(pushed.data.rev) > Number(rev)) {
+        return pushed;
+      }
+      if (!(isConflict(pushed) && pushed.data && pushed.data.blob)) {
+        throw new Error((pushed.data && pushed.data.error) || 'push');
+      }
+      await applyRemotePayload(pushed.data);
+      rev = Number(pushed.data.rev);
+      await sleep(Math.min(2000, 120 * Math.pow(2, attempt)));
+      pushed = await pushMerged(rev);
+    }
+    throw new Error((pushed.data && pushed.data.error) || 'conflict');
+  }
+
+  async function remoteMissingPending(payload) {
+    if (!pendingLocalIds.size) return [];
+    if (!payload || !payload.blob) return Array.from(pendingLocalIds);
+    const remote = await decryptState(session.key, payload.blob);
+    const remoteIds = new Set((remote.entries || []).map((row) => String(row && row.id || '')).filter(Boolean));
+    const missing = [];
+    pendingLocalIds.forEach((id) => {
+      if (!remoteIds.has(id)) missing.push(id);
+    });
+    return missing;
+  }
+
+  async function verifyAfterPush(confirmedRev) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await api({
+        op: 'pull',
+        householdId: session.householdId,
+        memberId: session.memberId,
+        token: session.token,
+      });
+      if (res.data && res.data.error === 'auth') {
+        status = 'revoked';
+        lastError = 'revoked';
+        emit();
+        throw new Error('revoked');
+      }
+      if (res.status !== 200 || res.data.ok === false) throw new Error(res.data.error || 'pull');
+      if (Number(res.data.epoch) !== Number(session.epoch)) {
+        status = 'rekey';
+        lastError = 'rekey';
+        emit();
+        throw new Error('rekey');
+      }
+      if (Number(res.data.rev) < Number(confirmedRev)) return false;
+      const missing = await remoteMissingPending(res.data);
+      await applyRemotePayload(res.data);
+      if (!missing.length) {
+        clearPendingConfirmed(currentState());
+        return Number(session.rev) >= Number(confirmedRev);
+      }
+      const repaired = await pushWithConflicts(Number(res.data.rev));
+      if (!(repaired.status === 200 && repaired.data && repaired.data.ok && Number(repaired.data.rev) > 0)) return false;
+      session.rev = Number(repaired.data.rev);
+      confirmedRev = Number(repaired.data.rev);
+      await sleep(Math.min(1500, 100 * Math.pow(2, attempt)));
+    }
+    return false;
   }
 
   function blockedStatus() {
@@ -391,33 +498,30 @@
         if (session && status === 'syncing') status = 'idle';
         return;
       }
-      let rev = await pullAndMerge();
+      const rev = await pullAndMerge();
       if (!session || session !== active || sessionGen !== gen) {
         if (session && status === 'syncing') status = 'idle';
         return;
       }
-      let pushed = await pushMerged(rev);
-      for (let attempt = 0; attempt < 3 && pushed.data && pushed.data.ok === false && pushed.data.blob; attempt++) {
-        const remote = await decryptState(session.key, pushed.data.blob);
-        const merged = window.BudgetStore.mergeHousehold(currentState(), remote);
-        const allowed = Array.isArray(pushed.data.memberIds) ? new Set(pushed.data.memberIds) : null;
-        if (allowed) {
-          const now = new Date().toISOString();
-          merged.members = (merged.members || []).map((member) => {
-            if (allowed.has(member.id) || member.deleted) return member;
-            return Object.assign({}, member, { deleted: true, updatedAt: now });
-          });
-        }
-        applyMerged(merged);
-        rev = pushed.data.rev;
-        pushed = await pushMerged(rev);
-      }
-      if (pushed.status !== 200 || (pushed.data && pushed.data.ok === false)) throw new Error((pushed.data && pushed.data.error) || 'push');
+      const pushed = await pushWithConflicts(rev);
       if (!session || session !== active || sessionGen !== gen) {
         if (session && status === 'syncing') status = 'idle';
         return;
       }
-      session.rev = pushed.data.rev;
+      if (!(pushed.status === 200 && pushed.data && pushed.data.ok === true && Number(pushed.data.rev) > 0)) {
+        throw new Error((pushed.data && pushed.data.error) || 'push');
+      }
+      const confirmedRev = Number(pushed.data.rev);
+      session.rev = confirmedRev;
+      const verified = await verifyAfterPush(confirmedRev);
+      if (!session || session !== active || sessionGen !== gen) {
+        if (session && status === 'syncing') status = 'idle';
+        return;
+      }
+      if (!verified || Number(session.rev) < confirmedRev || missingPendingIds(currentState()).length) {
+        throw new Error('verify');
+      }
+      clearPendingConfirmed(currentState());
       session.lastSyncAt = new Date().toISOString();
       saveSession();
       status = 'synced';
@@ -576,6 +680,7 @@
         entry.memberName = session.memberName;
       }
       entry.updatedAt = new Date().toISOString();
+      trackLocalEntry(entry);
       return entry;
     },
     note(kind, text) {
