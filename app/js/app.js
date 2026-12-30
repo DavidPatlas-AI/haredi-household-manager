@@ -1,6 +1,7 @@
 (function () {
   const Store = window.BudgetStore;
   const state = Store.load();
+  Store.save(state);
   window.AppState = state;
 
   let currentView = 'home';
@@ -146,12 +147,13 @@
   }
 
   function entryCard(e) {
-    return `<article class="entry-item" data-id="${e.id}">
+    const typeClass = e.type === 'income' ? 'income' : 'expense';
+    return `<article class="entry-item" data-id="${escapeHtml(e.id)}">
       <div class="meta">
         <div class="title">${escapeHtml(catLabel(e.categoryId, state.lang))}</div>
         <div class="sub">${escapeHtml(e.date)}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
       </div>
-      <div class="amt ${e.type}">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</div>
+      <div class="amt ${typeClass}">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</div>
       <div class="entry-actions">
         <button type="button" class="btn ghost" data-action="edit" aria-label="${t('edit')}">${t('edit')}</button>
         <button type="button" class="btn danger" data-action="delete" aria-label="${t('delete')}">${t('delete')}</button>
@@ -183,7 +185,7 @@
     const months = [...new Set(state.entries.map((e) => Store.monthKey(e.date)))].sort().reverse();
     if (!months.includes(currentYM())) months.unshift(currentYM());
     const selectedMonth = monthSel.value || currentYM();
-    monthSel.innerHTML = `<option value="">${t('allMonths')}</option>` + months.map((m) => `<option value="${m}">${gregorianMonthLabel(m)}</option>`).join('');
+    monthSel.innerHTML = `<option value="">${t('allMonths')}</option>` + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(gregorianMonthLabel(m))}</option>`).join('');
     monthSel.value = selectedMonth === 'all' ? '' : (months.includes(selectedMonth) ? selectedMonth : currentYM());
 
     const cats = window.BUDGET_CATEGORIES;
@@ -404,7 +406,7 @@
         <div class="row-between"><strong>${state.lang === 'ru' ? h.ru : h.he}</strong><span class="badge">${year}</span></div>
         <div class="field" style="margin-top:10px">
           <label>${t('planned')}</label>
-          <input type="number" min="0" inputmode="decimal" data-holiday="${h.id}" value="${plan.planned || 0}" />
+          <input type="number" min="0" inputmode="decimal" data-holiday="${escapeHtml(h.id)}" value="${escapeHtml(String(Number(plan.planned) || 0))}" />
         </div>
         <div class="kv"><span>${t('actual')}</span><strong>${money(actual)}</strong></div>
         <div class="kv"><span>${t('remaining')}</span><strong>${money(rem)}</strong></div>
@@ -455,7 +457,7 @@
   function gemachCard(g) {
     const paid = (g.repayments || []).reduce((s, r) => s + Number(r.amount), 0);
     const bal = Number(g.amount) - paid;
-    return `<div class="panel" style="box-shadow:none;margin:0" data-gemach="${g.id}">
+    return `<div class="panel" style="box-shadow:none;margin:0" data-gemach="${escapeHtml(g.id)}">
       <div class="row-between"><strong>${escapeHtml(g.person)}</strong><span class="badge">${g.direction === 'owed' ? t('gemachOwed') : t('gemachLent')}</span></div>
       <div class="kv"><span>${t('gemachBalance')}</span><strong>${money(bal)}</strong></div>
       <div class="field"><label>${t('repayment')}</label><input type="number" min="1" inputmode="decimal" data-repay-amount /></div>
@@ -514,12 +516,12 @@
       </form>
       <div class="stack">${(state.goals || []).map((g) => {
         const pct = g.target ? Math.min(100, Math.round((Number(g.saved) / Number(g.target)) * 100)) : 0;
-        return `<div class="panel" style="box-shadow:none;margin:0" data-goal="${g.id}">
+        return `<div class="panel" style="box-shadow:none;margin:0" data-goal="${escapeHtml(g.id)}">
           <div class="row-between"><strong>${escapeHtml(g.name)}</strong><span>${pct}%</span></div>
           <div class="kv"><span>${t('goalSaved')}</span><strong>${money(g.saved)}</strong></div>
           <div class="kv"><span>${t('goalTarget')}</span><strong>${money(g.target)}</strong></div>
           <div class="progress"><span style="width:${pct}%"></span></div>
-          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${g.saved}" data-goal-saved /></div>
+          <div class="field"><label>${t('goalSaved')}</label><input type="number" min="0" value="${escapeHtml(String(Number(g.saved) || 0))}" data-goal-saved /></div>
           <div class="btn-row">
             <button type="button" class="btn primary" data-save-goal>${t('save')}</button>
             <button type="button" class="btn danger" data-del-goal>${t('delete')}</button>
@@ -571,7 +573,7 @@
         return `<div class="panel" style="box-shadow:none;margin:0">
           <div class="row-between"><strong>${escapeHtml(state.lang === 'ru' ? c.ru : c.he)}</strong>${over ? `<span class="badge warn">${t('overdue')}</span>` : ''}</div>
           <div class="kv"><span>${t('limitUsed')}</span><strong>${money(used)}</strong></div>
-          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${c.id}" value="${limit}" placeholder="0" /></div>
+          <div class="field"><label>${t('limitAmount')}</label><input type="number" min="0" inputmode="decimal" data-limit="${escapeHtml(c.id)}" value="${escapeHtml(limit === '' ? '' : String(Number(limit) || 0))}" placeholder="0" /></div>
         </div>`;
       })
       .join('')}<button type="button" class="btn primary block" id="save-limits">${t('save')}</button></div>`;
@@ -601,9 +603,9 @@
       </form>
       <div class="stack">${(state.recurring || [])
         .map(
-          (r) => `<div class="panel" style="box-shadow:none;margin:0" data-recurring="${r.id}">
+          (r) => `<div class="panel" style="box-shadow:none;margin:0" data-recurring="${escapeHtml(r.id)}">
           <strong>${escapeHtml(catLabel(r.categoryId, state.lang))}</strong>
-          <div class="sub muted">${money(r.amount)} · ${t('dayOfMonth')} ${r.day}</div>
+          <div class="sub muted">${money(r.amount)} · ${t('dayOfMonth')} ${escapeHtml(String(Number(r.day) || 1))}</div>
           <button type="button" class="btn danger" data-del-recurring style="margin-top:8px">${t('delete')}</button>
         </div>`
         )
@@ -796,7 +798,7 @@
       </div>
       <div class="field">
         <label for="entry-date">${t('date')}</label>
-        <input id="entry-date" type="date" value="${entryDraft.date}" />
+        <input id="entry-date" type="date" value="${escapeHtml(entryDraft.date)}" />
       </div>
       <div class="field">
         <label for="entry-note">${t('note')}</label>
