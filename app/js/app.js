@@ -2580,9 +2580,10 @@
       amountInput.addEventListener('paste', (ev) => {
         ev.preventDefault();
         const text = (ev.clipboardData || window.clipboardData).getData('text');
-        const normalized = normalizedAmountValue(text);
-        amountInput.value = normalized;
-        entryDraft.amount = normalized;
+        const parsed = normalizeAmountInput(text);
+        // Keep the pasted text when it is below 0.01 so the too-small message can show.
+        amountInput.value = parsed.tooSmall ? String(text || '').trim() : parsed.value;
+        entryDraft.amount = amountInput.value;
         validateAmountField(true);
       });
       amountInput.addEventListener('blur', () => validateAmountField(true));
@@ -3699,13 +3700,13 @@
           toast(t('copyLastMonthNone'));
           return;
         }
-        const fromTemplatesOnly = fresh.every((row) => row.fromTemplate);
+        const lastMonthHadBills = candidates.some((row) => !row.fromTemplate);
         const preview = fresh.slice(0, 8).map((row) => {
           const tag = row.fromTemplate ? ` · ${t('copyFromTemplatesTag')}` : '';
           return `${catName(row.categoryId)}: ${moneyText(row.amount)}${tag}`;
         }).join('\n');
         const more = fresh.length > 8 ? `\n… +${fresh.length - 8}` : '';
-        const confirmText = fromTemplatesOnly ? t('copyLastMonthBillsFromTemplatesConfirm') : t('copyLastMonthBillsConfirm');
+        const confirmText = lastMonthHadBills ? t('copyLastMonthBillsConfirm') : t('copyLastMonthBillsFromTemplatesConfirm');
         if (!confirm(`${confirmText}\n\n${preview}${more}`)) return;
         const ym = currentYM();
         const now = new Date().toISOString();
@@ -4338,7 +4339,7 @@
         <section class="panel printable-form">
           <h3>${t('formTrack')}</h3>
           <div class="field"><label for="form-track-notes">${t('note')}</label>
-            <textarea id="form-track-notes" class="touch-field" rows="4" data-form="track:notes">${escapeHtml(forms['track:notes'] || '')}</textarea></div>
+            <textarea id="form-track-notes" class="touch-field" rows="4" maxlength="4000" data-form="track:notes">${escapeHtml(forms['track:notes'] || '')}</textarea></div>
         </section>
       </div>
       <div class="btn-row">
@@ -4349,16 +4350,24 @@
 
   function bindForms(root) {
     const saveForms = () => {
-      state.mesilaForms = state.mesilaForms || {};
+      const next = Object.assign({}, state.mesilaForms || {});
+      let tooSmall = false;
       root.querySelectorAll('[data-form]').forEach((input) => {
         const key = input.dataset.form;
-        if (input.tagName === 'TEXTAREA') state.mesilaForms[key] = input.value || '';
-        else {
-          const normalized = normalizedAmountValue(input.value);
-          state.mesilaForms[key] = normalized;
-          if (normalized) input.value = normalized;
+        if (input.tagName === 'TEXTAREA') {
+          next[key] = String(input.value || '').slice(0, 4000);
+          return;
         }
+        const parsed = normalizeAmountInput(input.value);
+        if (String(input.value || '').trim() && parsed.tooSmall) tooSmall = true;
+        next[key] = parsed.value;
+        if (parsed.value) input.value = parsed.value;
       });
+      if (tooSmall) {
+        toast(t('amountTooSmall'));
+        return false;
+      }
+      state.mesilaForms = next;
       state.mesilaFormsUpdatedAt = new Date().toISOString();
       if (!persist({ settings: true })) return false;
       return true;
@@ -4367,7 +4376,7 @@
       if (saveForms()) toast(t('saved'));
     });
     $('#forms-print', root).addEventListener('click', () => {
-      saveForms();
+      if (!saveForms()) return;
       document.body.classList.add('printing-forms');
       let cleared = false;
       const clearPrint = () => {

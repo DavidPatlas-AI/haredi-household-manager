@@ -403,7 +403,7 @@
     Object.keys(src).forEach((key) => {
       const id = safeText(key, 80);
       if (!id) return;
-      out[id] = safeText(src[key], 800);
+      out[id] = safeText(src[key], id === 'track:notes' ? 4000 : 32);
     });
     return out;
   }
@@ -1450,6 +1450,7 @@
     next.classUpdatedAt = now;
     next.currencyUpdatedAt = now;
     next.usdRateUpdatedAt = now;
+    next.mesilaFormsUpdatedAt = now;
     Object.keys(next.meetings || {}).forEach((ym) => {
       next.meetings[ym] = Object.assign({}, next.meetings[ym], { updatedAt: now });
     });
