@@ -1,7 +1,6 @@
 (function () {
   const Store = window.BudgetStore;
   const state = Store.load();
-  Store.save(state);
   window.AppState = state;
 
   let currentView = 'home';

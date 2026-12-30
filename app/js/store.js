@@ -38,9 +38,13 @@
     return '';
   }
 
+  function localTodayISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
   function safeDate(raw) {
-    const iso = normalizeImportedDate(raw);
-    return iso || new Date().toISOString().slice(0, 10);
+    return normalizeImportedDate(raw);
   }
 
   function safeNum(raw, fallback) {
@@ -59,12 +63,14 @@
   function sanitizeEntry(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const type = src.type === 'income' ? 'income' : 'expense';
+    const date = safeDate(src.date) || safeText(src.date, 32);
+    if (!date) return null;
     return {
       id: safeId(src.id),
       type,
       categoryId: knownCategory(src.categoryId, type),
       amount: Math.max(0, Math.abs(safeNum(src.amount, 0))),
-      date: safeDate(src.date),
+      date,
       note: safeText(src.note, 500),
       recurringId: src.recurringId ? safeId(src.recurringId) : undefined,
       createdAt: safeText(src.createdAt, 40) || new Date().toISOString(),
@@ -76,7 +82,7 @@
     return {
       id: safeId(src.id),
       amount: Math.abs(safeNum(src.amount, 0)),
-      date: safeDate(src.date),
+      date: safeDate(src.date) || localTodayISO(),
     };
   }
 
@@ -144,7 +150,7 @@
     return {
       version: 1,
       lang: src.lang === 'ru' ? 'ru' : 'he',
-      entries: Array.isArray(src.entries) ? src.entries.map(sanitizeEntry) : [],
+      entries: Array.isArray(src.entries) ? src.entries.map(sanitizeEntry).filter(Boolean) : [],
       holidays,
       gemachs: Array.isArray(src.gemachs) ? src.gemachs.map(sanitizeGemach) : [],
       goals: Array.isArray(src.goals) ? src.goals.map(sanitizeGoal) : [],
@@ -186,7 +192,13 @@
   }
 
   function save(state) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      console.warn('Failed to save state', e);
+      return false;
+    }
   }
 
   function monthKey(dateStr) {
