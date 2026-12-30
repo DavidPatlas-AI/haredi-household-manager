@@ -63,7 +63,7 @@ async function writeHousehold(id, row, condition) {
 }
 
 async function saveIfMatch(id, row, etag) {
-  if (!etag) return writeHousehold(id, row);
+  if (!etag) return false;
   return writeHousehold(id, row, { onlyIfMatch: etag });
 }
 
