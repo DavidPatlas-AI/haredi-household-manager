@@ -180,11 +180,16 @@
   function normalizeAmountInput(raw) {
     const digits = Store.normalizeDigits ? Store.normalizeDigits(raw) : String(raw || '');
     const parsed = Store.parseMoney ? Store.parseMoney(digits) : Number(String(digits).replace(/,/g, '.'));
-    if (parsed == null || !Number.isFinite(parsed)) return '';
+    if (parsed == null || !Number.isFinite(parsed)) return { value: '', tooSmall: false };
     const abs = Math.abs(parsed);
     const clamped = Store.clampAmount ? Store.clampAmount(abs) : abs;
-    if (!(clamped > 0)) return '';
-    return String(Math.round(clamped * 100) / 100);
+    if (!(clamped > 0)) return { value: '', tooSmall: abs > 0 && abs < 0.01 };
+    return { value: String(Math.round(clamped * 100) / 100), tooSmall: false };
+  }
+
+  function normalizedAmountValue(raw) {
+    const result = normalizeAmountInput(raw);
+    return typeof result === 'string' ? result : result.value;
   }
 
   function moneyFieldValue(n) {
@@ -2501,14 +2506,14 @@
     const amountInput = $('#entry-amount', root);
     const amountError = $('#entry-amount-error', root);
     function amountFromField() {
-      const normalized = normalizeAmountInput(amountInput && amountInput.value);
-      return toStoredAmount(normalized || 0);
+      return toStoredAmount(normalizedAmountValue(amountInput && amountInput.value) || 0);
     }
     function validateAmountField(strict) {
       if (!amountInput) return 0;
       const raw = amountInput.value;
       const typing = !strict && /[.,]\d*$/.test(String(Store.normalizeDigits ? Store.normalizeDigits(raw) : raw).replace(/[^\d.,]/g, ''));
-      const normalized = normalizeAmountInput(raw);
+      const parsed = normalizeAmountInput(raw);
+      const normalized = parsed.value;
       if (strict && normalized && normalized !== amountInput.value) amountInput.value = normalized;
       entryDraft.amount = amountInput.value;
       if (typing) {
@@ -2517,6 +2522,10 @@
       }
       const amount = toStoredAmount(normalized || 0);
       const max = Store.MAX_AMOUNT || 1e9;
+      if (amountInput.value && parsed.tooSmall) {
+        if (amountError) amountError.textContent = t('amountTooSmall');
+        return 0;
+      }
       if (amountInput.value && (!(amount > 0) || amount > max)) {
         if (amountError) amountError.textContent = amount > max ? t('amountTooLarge') : t('amountPositive');
         return 0;
@@ -2571,7 +2580,7 @@
       amountInput.addEventListener('paste', (ev) => {
         ev.preventDefault();
         const text = (ev.clipboardData || window.clipboardData).getData('text');
-        const normalized = normalizeAmountInput(text);
+        const normalized = normalizedAmountValue(text);
         amountInput.value = normalized;
         entryDraft.amount = normalized;
         validateAmountField(true);
@@ -2597,8 +2606,11 @@
         return;
       }
       if (!(amount > 0)) {
-        if (amountError) amountError.textContent = t('amountPositive');
-        toast(t('amountPositive'));
+        const msg = (amountError && /מינימום|минимум|0\.01/.test(amountError.textContent || ''))
+          ? amountError.textContent
+          : (normalizeAmountInput(amountInput && amountInput.value).tooSmall ? t('amountTooSmall') : t('amountPositive'));
+        if (amountError) amountError.textContent = msg;
+        toast(msg);
         return;
       }
       if (amountError) amountError.textContent = '';
@@ -3687,9 +3699,14 @@
           toast(t('copyLastMonthNone'));
           return;
         }
-        const preview = fresh.slice(0, 8).map((row) => `${catName(row.categoryId)}: ${moneyText(row.amount)}`).join('\n');
+        const fromTemplatesOnly = fresh.every((row) => row.fromTemplate);
+        const preview = fresh.slice(0, 8).map((row) => {
+          const tag = row.fromTemplate ? ` · ${t('copyFromTemplatesTag')}` : '';
+          return `${catName(row.categoryId)}: ${moneyText(row.amount)}${tag}`;
+        }).join('\n');
         const more = fresh.length > 8 ? `\n… +${fresh.length - 8}` : '';
-        if (!confirm(`${t('copyLastMonthBillsConfirm')}\n\n${preview}${more}`)) return;
+        const confirmText = fromTemplatesOnly ? t('copyLastMonthBillsFromTemplatesConfirm') : t('copyLastMonthBillsConfirm');
+        if (!confirm(`${confirmText}\n\n${preview}${more}`)) return;
         const ym = currentYM();
         const now = new Date().toISOString();
         const added = [];
@@ -4337,7 +4354,7 @@
         const key = input.dataset.form;
         if (input.tagName === 'TEXTAREA') state.mesilaForms[key] = input.value || '';
         else {
-          const normalized = normalizeAmountInput(input.value);
+          const normalized = normalizedAmountValue(input.value);
           state.mesilaForms[key] = normalized;
           if (normalized) input.value = normalized;
         }

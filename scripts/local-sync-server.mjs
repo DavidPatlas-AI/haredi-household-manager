@@ -98,7 +98,7 @@ async function handleApi(req, res) {
 
   if (op === 'create') {
     if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
-    if (households.has(householdId)) return send(res, 409, { ok: false, error: 'exists' });
+    if (households.has(householdId)) return send(res, 200, { ok: false, error: 'exists' });
     const row = {
       householdId,
       inviteHash: body.inviteHash,
@@ -151,7 +151,7 @@ async function handleApi(req, res) {
     if (op === 'push') {
       if (!validCipherBlob(body.blob)) return send(res, 400, { error: 'blob' });
       if (Number(body.epoch) !== Number(row.epoch)) {
-        return send(res, 409, {
+        return send(res, 200, {
           ok: false,
           error: 'epoch',
           epoch: row.epoch,
@@ -162,7 +162,7 @@ async function handleApi(req, res) {
         });
       }
       if (Number(body.baseRev) !== Number(row.rev)) {
-        return send(res, 409, conflictBody(row));
+        return send(res, 200, conflictBody(row));
       }
       const nextRev = Number(row.rev || 0) + 1;
       row.blob = String(body.blob || '');
@@ -208,7 +208,7 @@ async function handleApi(req, res) {
 
   const latest = getRow(householdId);
   if (!latest) return send(res, 404, { ok: false, error: 'missing' });
-  return send(res, 409, conflictBody(latest.row));
+  return send(res, 200, conflictBody(latest.row));
 }
 
 const server = createServer(async (req, res) => {

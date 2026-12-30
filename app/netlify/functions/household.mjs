@@ -124,7 +124,8 @@ export default async (req, context) => {
         updatedAt: new Date().toISOString(),
       };
       const written = await writeHousehold(store, householdId, row, { onlyIfNew: true });
-      if (!written) return json(409, { ok: false, error: 'exists' });
+      // Soft conflict: HTTP 200 so browsers do not console.error expected races.
+      if (!written) return json(200, { ok: false, error: 'exists' });
       return json(200, { ok: true, epoch: 1, rev: 1 });
     }
 
@@ -177,7 +178,8 @@ export default async (req, context) => {
         const blob = String(body.blob || '');
         if (!validCipherBlob(blob)) return json(400, { error: 'blob' });
         if (Number(body.epoch) !== Number(row.epoch)) {
-          return json(409, {
+          // Soft conflict: HTTP 200 keeps expected races out of the browser console.
+          return json(200, {
             ok: false,
             error: 'epoch',
             epoch: row.epoch,
@@ -195,7 +197,7 @@ export default async (req, context) => {
             baseRev: Number(body.baseRev),
             serverRev: Number(row.rev),
           }));
-          return json(409, conflictBody(row));
+          return json(200, conflictBody(row));
         }
         const nextRev = Number(row.rev || 0) + 1;
         row.blob = blob;
@@ -267,7 +269,7 @@ export default async (req, context) => {
       event: 'retry-exhausted',
       serverRev: Number(latest.row.rev),
     }));
-    return json(409, conflictBody(latest.row));
+    return json(200, conflictBody(latest.row));
   } catch (e) {
     console.error('household-error', String(e && e.message ? e.message : e));
     return json(500, { error: 'server' });

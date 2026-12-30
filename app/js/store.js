@@ -75,10 +75,12 @@
       text = lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
     } else if (lastComma >= 0) {
       const frac = text.length - lastComma - 1;
-      text = frac === 1 || frac === 2 ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
+      if (/^0,/.test(text) || frac === 1 || frac === 2) text = text.replace(/\./g, '').replace(',', '.');
+      else text = text.replace(/,/g, '');
     } else if (lastDot >= 0) {
       const frac = text.length - lastDot - 1;
-      if (frac === 0 || frac > 2) text = text.replace(/\./g, '');
+      // Leading 0.xxx is always a decimal, even with 3+ fraction digits.
+      if (!/^0\./.test(text) && (frac === 0 || frac > 2)) text = text.replace(/\./g, '');
     }
     if (!/^\d+(\.\d+)?$/.test(text)) return null;
     const n = Number(text);
@@ -390,7 +392,20 @@
       docsUpdatedAt: safeText(src.docsUpdatedAt, 40),
       splitUpdatedAt: safeText(src.splitUpdatedAt, 40),
       classUpdatedAt: safeText(src.classUpdatedAt, 40),
+      mesilaForms: sanitizeMesilaForms(src.mesilaForms),
+      mesilaFormsUpdatedAt: safeText(src.mesilaFormsUpdatedAt, 40),
     };
+  }
+
+  function sanitizeMesilaForms(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    Object.keys(src).forEach((key) => {
+      const id = safeText(key, 80);
+      if (!id) return;
+      out[id] = safeText(src[key], 800);
+    });
+    return out;
   }
 
   function sanitizePayMethod(raw) {
@@ -587,6 +602,8 @@
       docsUpdatedAt: '',
       splitUpdatedAt: '',
       classUpdatedAt: '',
+      mesilaForms: {},
+      mesilaFormsUpdatedAt: '',
     };
   }
 
@@ -1282,6 +1299,13 @@
     merged.pocketUpdatedAt = newerClock(local, remote, 'pocketUpdatedAt');
     merged.settingsUpdatedAt = String(remote.settingsUpdatedAt || '') > String(local.settingsUpdatedAt || '') ? remote.settingsUpdatedAt : local.settingsUpdatedAt;
     merged.setup = mergeSetup(local.setup, remote.setup);
+    if (String(remote.mesilaFormsUpdatedAt || '') > String(local.mesilaFormsUpdatedAt || '')) {
+      merged.mesilaForms = sanitizeMesilaForms(remote.mesilaForms);
+      merged.mesilaFormsUpdatedAt = remote.mesilaFormsUpdatedAt || '';
+    } else {
+      merged.mesilaForms = sanitizeMesilaForms(local.mesilaForms);
+      merged.mesilaFormsUpdatedAt = local.mesilaFormsUpdatedAt || '';
+    }
     return merged;
   }
 

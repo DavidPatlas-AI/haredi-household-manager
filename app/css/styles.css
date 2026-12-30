@@ -1664,13 +1664,16 @@ button,
 }
 
 @media print {
+  #modal-close,
   body.printing-forms .app-shell > header,
   body.printing-forms .bottom-nav,
   body.printing-forms .fab,
   body.printing-forms .toast,
   body.printing-forms .modal header,
+  body.printing-forms .modal > header,
   body.printing-forms #forms-save,
   body.printing-forms #forms-print,
+  body.printing-forms .btn-row,
   body.printing-forms .onboard {
     display: none !important;
   }
