@@ -107,3 +107,8 @@ details>summary{list-style:none;cursor:pointer}
 details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:'';flex:none;width:9px;height:9px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(45deg);margin-inline-start:10px;opacity:.55;transition:transform .15s}
 details[open]>summary::after{transform:rotate(-135deg)}
+/* child count: one big number with - and + */
+.kid-count{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 8px}
+.icon-btn.big{width:56px;height:56px;border-radius:28px;font-size:26px;font-weight:700}
+.kid-count input{width:96px;text-align:center;font-size:34px;font-weight:800;direction:ltr;min-height:60px}
+.kid-row summary .kid-sum{font-weight:400}

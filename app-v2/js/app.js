@@ -12,7 +12,12 @@
   App.catName = id => K.label(K.byId[id], App.S.lang) || L('ללא תחום', 'Без категории');
   App.groupName = id => K.label(K.groupOf[id], App.S.lang);
   App.member = id => App.S.members.find(m => m.id === id);
-  App.memberName = id => { const m = App.member(id); return m ? m.name || L('ילד', 'Ребёнок') : L('כל הבית', 'Вся семья'); };
+  App.memberName = id => {
+    const m = App.member(id); if (!m) return L('כל הבית', 'Вся семья');
+    if (m.name) return m.name;
+    if (m.role === 'child') { const n = App.S.members.filter(x => x.role === 'child').indexOf(m) + 1; return L('ילד', 'Ребёнок') + ' ' + n; }
+    return L('הורה', 'Родитель');
+  };
   App.plural = (n, he1, heN, ru1, ru2, ru5) => {
     if (App.S.lang !== 'ru') return n === 1 ? he1 : n + ' ' + heN;
     const r = new Intl.PluralRules('ru').select(n);
@@ -94,6 +99,7 @@
   }
   document.addEventListener('input', e => {
     const box = e.target.closest('.amt'); if (box) amtSync(box, e.target.classList.contains('amt-range'));
+    if (e.target.id === 'kid-n' && e.target.value !== '') setKidCount(parseInt(e.target.value, 10) || 0);
   });
   App.ACT['amt-step'] = b => {
     const box = b.closest('.amt'), txt = box.querySelector('.amt-text'), p = M.parse(txt.value || '0');
@@ -212,12 +218,19 @@
         L('בואו נתחיל', 'Начнём'));
     },
     family() {
-      const kids = App.kids();
-      return stepFrame(1, L('מי בבית?', 'Кто в семье?'), L('שמות הילדים עוזרים לראות הוצאות לכל ילד. אפשר גם בלי שמות.', 'Имена детей помогут видеть расходы на каждого. Можно и без имён.'),
-        `<label class="f" for="pf1">${L('שם ההורה הראשון', 'Имя первого родителя')}</label><input class="t" id="pf1" name="p1" value="${esc((App.S.members.find(m => m.role === 'parent') || {}).name || '')}" autocomplete="off">
-         <label class="f" for="pf2">${L('שם ההורה השני', 'Имя второго родителя')}</label><input class="t" id="pf2" name="p2" value="${esc((App.S.members.filter(m => m.role === 'parent')[1] || {}).name || '')}" autocomplete="off">
-         <h3>${L('ילדים שגרים בבית', 'Дети, живущие дома')}</h3><div id="kid-rows">${kids.map((k, i) => kidRow(k, i)).join('')}</div>
-         <button type="button" class="btn" data-act="kid-add">+ ${L('להוסיף ילד', 'Добавить ребёнка')}</button>`);
+      // Pick numbers first; names and birth years are optional and tucked away.
+      const kids = App.kids(), parents = App.S.members.filter(m => m.role === 'parent');
+      const pn = parents.length === 1 ? 1 : 2;
+      return stepFrame(1, L('מי בבית?', 'Кто в семье?'), L('מספיק לבחור כמה. שמות ושנות לידה אפשר להוסיף, וזה לא חובה.', 'Достаточно выбрать количество. Имена и годы рождения можно добавить по желанию.'),
+        `<h3 id="par-h">${L('הורים בבית', 'Родители')}</h3>
+         <div class="chips" role="group" aria-labelledby="par-h" id="par-n" data-n="${pn}"><button type="button" class="chip" data-act="par-n" data-n="2" aria-pressed="${pn === 2}">${L('שני הורים', 'Двое родителей')}</button><button type="button" class="chip" data-act="par-n" data-n="1" aria-pressed="${pn === 1}">${L('הורה אחד', 'Один родитель')}</button></div>
+         <details class="grp"><summary>${L('שמות ההורים', 'Имена родителей')}<span class="muted small">${L('לא חובה', 'не обязательно')}</span></summary>
+           <label class="f" for="pf1">${L('שם ההורה הראשון', 'Имя первого родителя')}</label><input class="t" id="pf1" name="p1" value="${esc((parents[0] || {}).name || '')}" autocomplete="off">
+           <div id="pf2-box"${pn === 1 ? ' hidden' : ''}><label class="f" for="pf2">${L('שם ההורה השני', 'Имя второго родителя')}</label><input class="t" id="pf2" name="p2" value="${esc((parents[1] || {}).name || '')}" autocomplete="off"></div>
+         </details>
+         <h3 id="kid-h">${L('כמה ילדים גרים בבית?', 'Сколько детей живёт дома?')}</h3>
+         <div class="kid-count"><button type="button" class="icon-btn big" data-act="kid-n" data-d="-1" aria-label="${L('ילד אחד פחות', 'На одного меньше')}">−</button><input class="t" id="kid-n" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${kids.length}" aria-labelledby="kid-h" data-change="kid-n"><button type="button" class="icon-btn big" data-act="kid-n" data-d="1" aria-label="${L('עוד ילד', 'Ещё один')}">+</button></div>
+         <div id="kid-rows">${kids.map((k, i) => kidRow(k, i)).join('')}</div>`);
     },
     income() {
       return stepFrame(2, L('כמה נכנס בחודש?', 'Сколько приходит в месяц?'), L('סכום נטו, כמו שנכנס לחשבון. הכנסה שלא חוזרת כל חודש נרשמת בהכנסות השנתיות למטה.', 'Сумма нетто. Нерегулярный доход вносится в годовые ниже.'),
@@ -272,7 +285,7 @@
     }
   };
   function kidRow(k, i) {
-    return `<div class="row kid-row" data-id="${esc(k.id)}" style="margin-bottom:8px"><label class="sr" for="kn-${i}">${L('שם הילד', 'Имя ребёнка')}</label><input class="t" id="kn-${i}" name="kn" value="${esc(k.name || '')}" placeholder="${L('שם', 'Имя')}" style="flex:2"><label class="sr" for="kb-${i}">${L('שנת לידה', 'Год рождения')}</label><input class="t" id="kb-${i}" name="kb" inputmode="numeric" value="${esc(k.born || '')}" placeholder="${L('שנת לידה', 'Год рожд.')}" style="flex:1"><button type="button" class="icon-btn" data-act="kid-del" aria-label="${L('הסרה', 'Удалить')}">✕</button></div>`;
+    return `<details class="grp kid-row" data-id="${esc(k.id)}"><summary><span>${L('ילד', 'Ребёнок')} ${i + 1}<span class="muted small kid-sum">${k.name ? ' · ' + esc(k.name) : ''}${k.born ? ' · ' + esc(k.born) : ''}</span></span><span class="muted small">${L('פרטים', 'Детали')}</span></summary><div class="row" style="margin:6px 0 10px"><div style="flex:2"><label class="f" for="kn-${i}">${L('שם', 'Имя')}</label><input class="t" id="kn-${i}" name="kn" value="${esc(k.name || '')}" autocomplete="off"></div><div style="flex:1"><label class="f" for="kb-${i}">${L('שנת לידה', 'Год рождения')}</label><input class="t" id="kb-${i}" name="kb" inputmode="numeric" maxlength="4" value="${esc(k.born || '')}"></div></div></details>`;
   }
   function newDebt() { return { id: App.uid(), name: '', type: 'gemach', original: 0, balance: 0, monthly: 0, left: 0, urgency: 3, note: '' }; }
   App.newDebt = newDebt;
@@ -309,10 +322,11 @@
       if (name === 'weekly-food') App.setPlan('groceries', null, Math.round(p.agorot * 4.3));
     });
     if (step === 'family') {
+      const pn = parseInt(host.querySelector('#par-n').dataset.n, 10) === 1 ? 1 : 2;
+      const pv = ['p1', 'p2'].map(n => host.querySelector(`[name=${n}]`).value.trim()).slice(0, pn);
       const parents = App.S.members.filter(m => m.role === 'parent');
-      const pv = ['p1', 'p2'].map(n => host.querySelector(`[name=${n}]`).value.trim());
-      // No names at all: count two parents. One name only: one parent.
-      pv.forEach((v, i) => { if (parents[i]) parents[i].name = v; else if (v || i === 0 || !pv[0]) App.S.members.push({ id: App.uid(), name: v, role: 'parent', born: null }); });
+      const newParents = pv.map((v, i) => parents[i] ? Object.assign(parents[i], { name: v }) : { id: App.uid(), name: v, role: 'parent', born: null });
+      App.S.members = App.S.members.filter(m => m.role !== 'parent').concat(newParents);
       const rows = [...host.querySelectorAll('.kid-row')], kids = [];
       rows.forEach(r => { const id = r.dataset.id, name = r.querySelector('[name=kn]').value.trim(), born = parseInt(r.querySelector('[name=kb]').value, 10) || null; kids.push({ id, name, role: 'child', born }); });
       const keepIds = new Set(kids.map(k => k.id));
@@ -341,8 +355,18 @@
   App.ACT['setup-skip'] = () => { App.S.setupStep++; App.save(); App.renderSetup(); };
   App.ACT['setup-back'] = () => { collect(); App.S.setupStep = Math.max(0, App.S.setupStep - 1); App.save(); App.renderSetup(); };
   App.ACT['set-lang'] = b => { App.S.lang = b.dataset.l; App.applyLang(); App.renderNav(); App.save(); if (!App.S.setupDone) App.renderSetup(); else App.route(); };
-  App.ACT['kid-add'] = () => { const box = document.getElementById('kid-rows'), i = box.children.length; box.insertAdjacentHTML('beforeend', kidRow({ id: App.uid(), name: '', born: '' }, i)); box.lastElementChild.querySelector('input').focus(); };
-  App.ACT['kid-del'] = b => b.closest('.kid-row').remove();
+  // Kids: the number is the main input; rows are added or taken off at the end.
+  function setKidCount(n) {
+    n = Math.max(0, Math.min(20, n | 0));
+    const box = document.getElementById('kid-rows'), inp = document.getElementById('kid-n');
+    if (!box) return;
+    while (box.children.length < n) box.insertAdjacentHTML('beforeend', kidRow({ id: App.uid(), name: '', born: '' }, box.children.length));
+    while (box.children.length > n) box.lastElementChild.remove();
+    if (inp && String(inp.value) !== String(n)) inp.value = n;
+  }
+  App.ACT['kid-n'] = b => { const inp = document.getElementById('kid-n'); setKidCount((parseInt(inp.value, 10) || 0) + parseInt(b.dataset.d, 10)); };
+  App.ACT['par-n'] = b => { const g = b.parentElement; g.dataset.n = b.dataset.n; g.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b)); const p2 = document.getElementById('pf2-box'); if (p2) p2.hidden = b.dataset.n === '1'; };
+  App.CHANGE['kid-n'] = el => setKidCount(parseInt(el.value, 10) || 0);
   App.ACT['has-debts'] = b => { collect(); App.S._hasDebts = b.dataset.v === '1'; App.renderSetup(); };
   App.ACT['debt-row-add'] = () => { document.getElementById('debt-rows').insertAdjacentHTML('beforeend', debtRow(newDebt())); };
   App.ACT['toggle-maaser'] = b => { App.S.settings.maaserOn = !App.S.settings.maaserOn; b.setAttribute('aria-pressed', App.S.settings.maaserOn); b.textContent = App.S.settings.maaserOn ? L('פועל', 'Вкл.') : L('כבוי', 'Выкл.'); App.save(); };
