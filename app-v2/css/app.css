@@ -74,6 +74,7 @@ textarea.t{min-height:90px}
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .sheet h2{margin:0;font-size:20px}
 @media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:24px}}
+[hidden]{display:none!important}
 .toast{position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));inset-inline:16px;max-width:560px;margin:0 auto;background:#10201c;color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:60}
 .toast button{background:none;border:0;color:#9fe0c6;font-weight:800;min-height:40px}
 .banner{border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -100,3 +101,9 @@ table.form td.n{direction:ltr;text-align:left;white-space:nowrap}
 .printonly{display:none}
 @media print{.nav,.top .noprint,.noprint,.toast,.banner{display:none!important}body{background:#fff;color:#000}.card{box-shadow:none;border:1px solid #bbb;break-inside:avoid}.app{padding:0;max-width:none}.printonly{display:block}@page{margin:12mm}}
 @media(prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+
+/* open and close mark on collapsible groups */
+details>summary{list-style:none;cursor:pointer}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:'';flex:none;width:9px;height:9px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(45deg);margin-inline-start:10px;opacity:.55;transition:transform .15s}
+details[open]>summary::after{transform:rotate(-135deg)}

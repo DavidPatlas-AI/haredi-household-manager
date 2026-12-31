@@ -18,7 +18,7 @@
     const hero = p.hasPlan
       ? `<div class="lbl">${p.weighted < 0 ? L('חסר בכל חודש לפי התכנון', 'Не хватает в месяц по плану') : L('נשאר בכל חודש לפי התכנון', 'Остаётся в месяц по плану')}</div><div class="amount num">${F(p.weighted)}</div>`
       : `<div class="lbl">${L('נשאר החודש', 'Осталось в этом месяце')}</div><div class="amount num">${F(a.inc - a.exp)}</div>`;
-    const tiles = `<div class="tiles"><div class="tile"><span class="lbl">${L('נכנס החודש', 'Пришло')}</span><b class="num">${F(a.inc)}</b></div><div class="tile"><span class="lbl">${L('יצא החודש', 'Ушло')}</span><b class="num">${F(a.exp)}</b></div><div class="tile"><span class="lbl">${L('נשאר להוציא', 'Можно потратить')}</span><b class="num">${F(st.leftThisMonth)}</b></div></div>`;
+    const tiles = `<div class="tiles"><div class="tile"><span class="lbl">${L('נכנס החודש', 'Пришло')}</span><b class="num">${F(a.inc)}</b></div><div class="tile"><span class="lbl">${L('יצא החודש', 'Ушло')}</span><b class="num">${F(a.exp)}</b></div><div class="tile"><span class="lbl">${L('נשאר בתקציב', 'Осталось по плану')}</span><b class="num">${F(st.leftThisMonth)}</b></div></div>`;
     // Breakdown: actual this month if there are entries, otherwise the plan.
     const useActual = a.exp > 0, src = useActual ? a.byGroup : p.byGroup;
     const items = Object.entries(src).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);

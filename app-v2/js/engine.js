@@ -17,7 +17,7 @@
       if (c.type === 'inc') { if (c.freq === 'm') t.incM += p.amount; else t.incY += p.amount; }
       else {
         if (c.freq === 'm') t.expM += p.amount; else t.expY += p.amount;
-        t.byGroup[c.group] = (t.byGroup[c.group] || 0) + p.amount;
+        t.byGroup[c.group] = (t.byGroup[c.group] || 0) + (c.freq === 'm' ? p.amount : Math.round(p.amount / 12)); // monthly share, so yearly items don't look like monthly costs
         if (p.member) t.byMember[p.member] = (t.byMember[p.member] || 0) + (c.freq === 'm' ? p.amount : Math.round(p.amount / 12));
       }
     });
@@ -65,7 +65,7 @@
       level = plannedShort || actualShort ? 'deficit' : (p.hasPlan && p.weighted < p.incM * 0.03 ? 'tight' : 'ok');
     }
     const plannedLeft = p.incM - p.expM - p.debtM - p.fundM + p.yearIncM - a.exp + 0; // what the plan still allows this month
-    const leftThisMonth = (p.hasPlan ? p.incM + p.yearIncM - p.debtM - p.fundM : a.inc) - a.exp;
+    const leftThisMonth = (p.hasPlan ? p.expM : a.inc) - a.exp; // what is left of this month's planned spending
     return { p, a, level, daysLeft, leftThisMonth, plannedLeft, perDay: leftThisMonth > 0 ? Math.floor(leftThisMonth / daysLeft) : 0 };
   }
 

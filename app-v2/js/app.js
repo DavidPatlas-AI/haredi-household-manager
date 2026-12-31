@@ -310,7 +310,9 @@
     });
     if (step === 'family') {
       const parents = App.S.members.filter(m => m.role === 'parent');
-      ['p1', 'p2'].forEach((n, i) => { const v = host.querySelector(`[name=${n}]`).value.trim(); if (parents[i]) parents[i].name = v; else if (v || i === 0) App.S.members.push({ id: App.uid(), name: v, role: 'parent', born: null }); });
+      const pv = ['p1', 'p2'].map(n => host.querySelector(`[name=${n}]`).value.trim());
+      // No names at all: count two parents. One name only: one parent.
+      pv.forEach((v, i) => { if (parents[i]) parents[i].name = v; else if (v || i === 0 || !pv[0]) App.S.members.push({ id: App.uid(), name: v, role: 'parent', born: null }); });
       const rows = [...host.querySelectorAll('.kid-row')], kids = [];
       rows.forEach(r => { const id = r.dataset.id, name = r.querySelector('[name=kn]').value.trim(), born = parseInt(r.querySelector('[name=kb]').value, 10) || null; kids.push({ id, name, role: 'child', born }); });
       const keepIds = new Set(kids.map(k => k.id));

@@ -1,5 +1,5 @@
 /* Offline: everything the app needs is cached on first visit. Bump VERSION on each release. */
-const VERSION = 'hb-1.0.0';
+const VERSION = 'hb-1.0.1';
 const FILES = ['./', './index.html', './css/app.css', './js/config.js', './js/catalog.js', './js/money.js', './js/store.js', './js/engine.js', './js/charts.js', './js/io.js', './js/app.js', './js/screens.js', './js/tools.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

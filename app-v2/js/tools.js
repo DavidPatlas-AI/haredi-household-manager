@@ -59,16 +59,22 @@
     const H = [L('סעיף', 'Статья'), L('סכום', 'Сумма'), L('הערות', 'Заметки')];
     let body = '';
     const sec = (title, inner) => `<div class="card"><h2>${esc(title)}</h2>${inner}</div>`;
+    // A group section: in a filled form, empty groups are left out and each group gets its own total.
+    const grpSec = (title, rows) => {
+      if (!blank && !rows.length) return '';
+      const tot = rows.reduce((x, r) => x + (typeof r[1] === 'number' ? r[1] : 0), 0);
+      return sec(title, tbl(H, rows, blank ? null : [L('סה״כ', 'Итого'), tot, '']));
+    };
     const kv = (k, v, cls) => `<div class="between"><span>${esc(k)}</span><b class="num ${cls || ''}">${blank ? '_______' : F(v)}</b></div>`;
     if (id === 'snap-month') {
       body = sec(L('הכנסות חודשיות', 'Месячные доходы'), tbl(H, planRowsFor(['inc-salary', 'inc-allow'], blank), blank ? null : [L('סה״כ', 'Итого'), t.incM, '']))
-        + ['fixed', 'bills', 'kids', 'daily', 'torah', 'saving'].map(g => sec(App.groupName(g), tbl(H, planRowsFor([g], blank)))).join('')
+        + ['fixed', 'bills', 'kids', 'daily', 'torah', 'saving'].map(g => grpSec(App.groupName(g), planRowsFor([g], blank))).join('')
         + sec(L('החזרי חובות חודשיים', 'Ежемесячные возвраты долгов'), tbl([L('גמ״ח / בנק / אשראי', 'Гмах / банк / карта'), L('סכום', 'Сумма'), L('תשלומים שנשארו', 'Осталось платежей')], blank ? [['', '', ''], ['', '', '']] : S.debts.map(d => [d.name || '', d.monthly || 0, String(d.left || '')]), blank ? null : [L('סה״כ', 'Итого'), t.debtM, '']))
         + sec(L('סיכום', 'Итог'), kv(L('הוצאות בלי חובות', 'Расходы без долгов'), t.expM) + kv(L('הוצאות כולל חובות', 'Расходы с долгами'), t.expM + t.debtM) + kv(L('הכנסות פחות הוצאות, בלי חובות', 'Доходы минус расходы, без долгов'), t.balNoDebt, t.balNoDebt < 0 ? 'bad' : '') + kv(L('הכנסות פחות הוצאות, כולל חובות', 'Доходы минус расходы, с долгами'), t.balMonth, t.balMonth < 0 ? 'bad' : '')
           + (blank ? '' : `<div class="between"><span>${L('מזון לנפש לשבוע', 'Еда на человека в неделю')}</span><b class="num">${F(E.foodPerPerson(S).perPersonWeek)}</b></div>`));
     } else if (id === 'snap-year') {
       body = sec(L('הכנסות שנתיות', 'Годовые доходы'), tbl(H, planRowsFor(['inc-year'], blank), blank ? null : [L('סה״כ', 'Итого'), t.incY, '']))
-        + K.groupsOf('exp', 'y').map(g => sec(K.label(g, S.lang), tbl(H, planRowsFor([g.id], blank)))).join('')
+        + K.groupsOf('exp', 'y').map(g => grpSec(K.label(g, S.lang), planRowsFor([g.id], blank))).join('')
         + sec(L('מאזן', 'Баланс'), kv(L('יתרה שנתית (הכנסות פחות הוצאות שנתיות)', 'Годовой остаток'), t.incY - t.expY) + kv(L('יתרה חודשית כפול 12', 'Месячный остаток × 12'), t.balMonth * 12) + kv(L('מאזן שנתי כולל', 'Общий годовой баланс'), t.yearTotal, t.yearTotal < 0 ? 'bad' : '') + kv(L('בחלוקה לחודש', 'В пересчёте на месяц'), t.weighted, t.weighted < 0 ? 'bad' : ''));
     } else if (id === 'snap-debts') {
       const types = App.DEBT_TYPES(), tn = v => (types.find(x => x[0] === v) || [, v])[1], urg = u => [, L('דחוף מאוד', 'Очень срочно'), L('דחוף', 'Срочно'), L('לא דחוף', 'Не срочно'), L('עומד', 'Стоит')][u] || '';
